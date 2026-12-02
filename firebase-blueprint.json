@@ -1,0 +1,402 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Private authenticated user profile stored in Firestore",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "profileImage": { "type": "string", "maxLength": 800 },
+        "role": { "type": "string", "enum": ["customer", "seller", "entrepreneur", "investor", "admin"] },
+        "emailVerified": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "pending"] },
+        "bio": { "type": "string", "maxLength": 600 },
+        "company": { "type": "string", "maxLength": 120 },
+        "storeName": { "type": "string", "maxLength": 120 },
+        "storeDescription": { "type": "string", "maxLength": 600 },
+        "businessInterests": { "type": "array" },
+        "location": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "role", "emailVerified", "accountStatus", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public non-PII discovery profile for sellers, entrepreneurs, and investors",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "seller", "entrepreneur", "investor", "admin"] },
+        "profileImage": { "type": "string", "maxLength": 800 },
+        "headline": { "type": "string", "maxLength": 160 },
+        "bio": { "type": "string", "maxLength": 600 },
+        "company": { "type": "string", "maxLength": 120 },
+        "storeName": { "type": "string", "maxLength": 120 },
+        "storeDescription": { "type": "string", "maxLength": 600 },
+        "location": { "type": "string", "maxLength": 120 },
+        "focusIndustries": { "type": "array" },
+        "businessInterests": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "role", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Verified administrator access marker",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Marketplace product or startup industry category",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "type": { "type": "string", "enum": ["product", "startup"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "type", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Marketplace product listed by a seller in BDT poisha",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "price": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "stock": { "type": "number" },
+        "images": { "type": "array" },
+        "brand": { "type": "string", "maxLength": 120 },
+        "sku": { "type": "string", "maxLength": 80 },
+        "shippingInfo": { "type": "string", "maxLength": 400 },
+        "specifications": { "type": "array" },
+        "sourceUrl": { "type": "string", "maxLength": 800 },
+        "sourceType": { "type": "string", "enum": ["manual", "url_import"] },
+        "status": { "type": "string", "enum": ["active", "draft", "out_of_stock", "suspended"] },
+        "isSample": { "type": "boolean" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sellerId", "sellerName", "name", "description", "category", "price", "currency", "stock", "images", "status", "isSample", "createdAt", "updatedAt"]
+    },
+    "Cart": {
+      "title": "Cart",
+      "description": "Persistent shopping cart for an authenticated user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "items": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "items", "updatedAt"]
+    },
+    "Wishlist": {
+      "title": "Wishlist",
+      "description": "Saved product wishlist for an authenticated user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "productIds", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer purchase order with BDT poisha totals, itemized seller references, and payment state",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "shippingAddress": { "type": "object" },
+        "sellerIds": { "type": "array" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "shippingFee": { "type": "number" },
+        "discount": { "type": "number" },
+        "tax": { "type": "number" },
+        "total": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "paymentProvider": { "type": "string", "enum": ["stripe", "sslcommerz", "bkash"] },
+        "paymentStatus": { "type": "string", "enum": ["pending", "processing", "successful", "paid", "failed", "cancelled", "refunded"] },
+        "orderStatus": { "type": "string", "enum": ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"] },
+        "stripeSessionId": { "type": "string", "maxLength": 200 },
+        "transactionId": { "type": "string", "maxLength": 200 },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "customerId", "customerName", "customerEmail", "shippingAddress", "sellerIds", "items", "subtotal", "shippingFee", "total", "currency", "paymentProvider", "paymentStatus", "orderStatus", "createdAt", "updatedAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Authoritative payment ledger record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "provider": { "type": "string", "enum": ["stripe", "sslcommerz", "bkash"] },
+        "providerSessionId": { "type": "string", "maxLength": 200 },
+        "transactionId": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "status": { "type": "string", "enum": ["pending", "processing", "successful", "paid", "failed", "cancelled", "refunded"] },
+        "verifiedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "customerId", "provider", "amount", "currency", "status", "createdAt", "updatedAt"]
+    },
+    "Refund": {
+      "title": "Refund",
+      "description": "Payment refund tracking record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paymentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["requested", "approved", "processed", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "paymentId", "orderId", "customerId", "amount", "reason", "status", "createdAt"]
+    },
+    "Startup": {
+      "title": "Startup",
+      "description": "Public startup listing in the Startup Hub",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "founderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "founderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "logoUrl": { "type": "string", "maxLength": 800 },
+        "coverImage": { "type": "string", "maxLength": 800 },
+        "shortDescription": { "type": "string", "minLength": 10, "maxLength": 320 },
+        "fullDescription": { "type": "string", "minLength": 20, "maxLength": 4000 },
+        "industry": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "businessStage": { "type": "string", "enum": ["Idea", "MVP", "Pre-Seed", "Seed", "Series A", "Growth"] },
+        "fundingTarget": { "type": "number" },
+        "fundingRaised": { "type": "number" },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "fundingStatus": { "type": "string", "enum": ["Bootstrapped", "Raising", "Committed", "Closed"] },
+        "businessModel": { "type": "string", "maxLength": 1000 },
+        "pitchSummary": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "draft", "suspended"] },
+        "viewCount": { "type": "number" },
+        "savedCount": { "type": "number" },
+        "interestCount": { "type": "number" },
+        "isSample": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "founderId", "founderName", "name", "shortDescription", "fullDescription", "industry", "businessStage", "fundingTarget", "fundingRaised", "fundingStatus", "businessModel", "pitchSummary", "status", "viewCount", "savedCount", "interestCount", "isSample", "createdAt", "updatedAt"]
+    },
+    "StartupPrivateDoc": {
+      "title": "StartupPrivateDoc",
+      "description": "Confidential startup pitch deck or financial document restricted to founder, admin, and authorized investors",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "founderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "docType": { "type": "string", "enum": ["Pitch Deck", "Financial Model", "Cap Table", "Due Diligence"] },
+        "url": { "type": "string", "minLength": 5, "maxLength": 600 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "startupId", "founderId", "title", "docType", "url", "createdAt"]
+    },
+    "StartupDocAccess": {
+      "title": "StartupDocAccess",
+      "description": "Explicit investor access grant for a startup's private documents",
+      "type": "object",
+      "properties": {
+        "investorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["investorId", "startupId", "grantedBy", "createdAt"]
+    },
+    "SavedStartup": {
+      "title": "SavedStartup",
+      "description": "Investor bookmarked startup entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "investorId", "startupId", "createdAt"]
+    },
+    "InvestorInterest": {
+      "title": "InvestorInterest",
+      "description": "Investor expression of interest on a startup opportunity",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "startupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "startupName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "founderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amountRange": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["pending", "reviewing", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "investorId", "investorName", "startupId", "startupName", "founderId", "amountRange", "message", "status", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "One-to-one conversation between two authenticated VentureSphere users",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "participantRoles": { "type": "object" },
+        "contextLabel": { "type": "string", "maxLength": 160 },
+        "lastMessage": { "type": "string", "maxLength": 500 },
+        "lastSenderId": { "type": "string", "maxLength": 128 },
+        "unreadCounts": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "participantIds", "participantNames", "participantRoles", "lastMessage", "unreadCounts", "createdAt", "updatedAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual message inside a 1:1 conversation",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "readBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "senderId", "senderName", "text", "readBy", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Event-driven notification for orders, messages, and startup activity",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["order", "message", "product", "startup_interest", "account"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "link": { "type": "string", "maxLength": 240 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "actorId", "type", "title", "body", "read", "createdAt"]
+    },
+    "ContactInquiry": {
+      "title": "ContactInquiry",
+      "description": "Public contact form inquiry reviewed by administrators",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["new", "reviewed", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "email", "subject", "message", "status", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "Global VentureSphere configuration managed by administrators (BDT poisha)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 6 },
+        "shippingFeeFlat": { "type": "number" },
+        "freeShippingThreshold": { "type": "number" },
+        "taxPercent": { "type": "number" },
+        "platformFeePercent": { "type": "number" },
+        "maintenanceMode": { "type": "boolean" },
+        "stripeEnabled": { "type": "boolean" },
+        "sslcommerzEnabled": { "type": "boolean" },
+        "bkashEnabled": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "shippingFeeFlat", "freeShippingThreshold", "platformFeePercent", "maintenanceMode", "updatedAt"]
+    },
+    "WebhookEvent": {
+      "title": "WebhookEvent",
+      "description": "Idempotency registry for processed payment webhooks",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "provider": { "type": "string", "enum": ["stripe", "sslcommerz", "bkash"] },
+        "eventType": { "type": "string", "maxLength": 120 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "processedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "provider", "eventType", "processedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "#/entities/User" }, "description": "Private user account and role record" },
+    "/publicProfiles/{userId}": { "schema": { "$ref": "#/entities/PublicProfile" }, "description": "Public non-PII profile for discovery" },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Administrator registry" },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Product and startup categories" },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Marketplace products" },
+    "/carts/{userId}": { "schema": { "$ref": "#/entities/Cart" }, "description": "Authenticated user shopping cart" },
+    "/wishlists/{userId}": { "schema": { "$ref": "#/entities/Wishlist" }, "description": "Authenticated user product wishlist" },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Customer orders" },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/Payment" }, "description": "Authoritative payment records" },
+    "/refunds/{refundId}": { "schema": { "$ref": "#/entities/Refund" }, "description": "Refund records" },
+    "/startups/{startupId}": { "schema": { "$ref": "#/entities/Startup" }, "description": "Startup Hub public listings" },
+    "/startups/{startupId}/privateDocs/{docId}": { "schema": { "$ref": "#/entities/StartupPrivateDoc" }, "description": "Confidential startup pitch documents" },
+    "/startups/{startupId}/docAccess/{investorId}": { "schema": { "$ref": "#/entities/StartupDocAccess" }, "description": "Authorized investor access to startup private docs" },
+    "/savedStartups/{saveId}": { "schema": { "$ref": "#/entities/SavedStartup" }, "description": "Investor saved startups" },
+    "/investorInterests/{interestId}": { "schema": { "$ref": "#/entities/InvestorInterest" }, "description": "Investor expressions of interest" },
+    "/conversations/{conversationId}": { "schema": { "$ref": "#/entities/Conversation" }, "description": "1:1 conversation threads" },
+    "/conversations/{conversationId}/messages/{messageId}": { "schema": { "$ref": "#/entities/Message" }, "description": "Messages inside a 1:1 conversation" },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User event notifications" },
+    "/contactInquiries/{inquiryId}": { "schema": { "$ref": "#/entities/ContactInquiry" }, "description": "Contact page inquiries" },
+    "/platformSettings/{settingId}": { "schema": { "$ref": "#/entities/PlatformSettings" }, "description": "Global platform configuration" },
+    "/webhookEvents/{eventId}": { "schema": { "$ref": "#/entities/WebhookEvent" }, "description": "Processed webhook idempotency events" }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "VentureSphere",
+  "description": "Connecting Ideas, Empowering Entrepreneurs, Building the Future — full-stack digital marketplace, startup discovery hub, and role-based business ecosystem.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
