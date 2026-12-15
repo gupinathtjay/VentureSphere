@@ -374,6 +374,35 @@
         "processedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "provider", "eventType", "processedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Persistent image metadata stored in Firestore for reliable cross-session product and profile images",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "folder": { "type": "string", "enum": ["product-images", "profile-images"] },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "byteLength": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "sha256": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "folder", "fileName", "mimeType", "byteLength", "chunkCount", "createdAt", "updatedAt"]
+    },
+    "MediaChunk": {
+      "title": "MediaChunk",
+      "description": "Base64-encoded binary slice belonging to a MediaAsset document",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "data": { "type": "string", "minLength": 1, "maxLength": 600000 }
+      },
+      "required": ["index", "ownerId", "data"]
     }
   },
   "firestore": {
@@ -382,6 +411,8 @@
     "/admins/{userId}": { "schema": { "$ref": "#/entities/AdminRecord" }, "description": "Administrator registry" },
     "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Product and startup categories" },
     "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "Marketplace products" },
+    "/mediaAssets/{mediaId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Persistent image asset metadata" },
+    "/mediaAssets/{mediaId}/chunks/{chunkId}": { "schema": { "$ref": "#/entities/MediaChunk" }, "description": "Binary slices for a persistent image asset" },
     "/carts/{userId}": { "schema": { "$ref": "#/entities/Cart" }, "description": "Authenticated user shopping cart" },
     "/wishlists/{userId}": { "schema": { "$ref": "#/entities/Wishlist" }, "description": "Authenticated user product wishlist" },
     "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Customer orders" },

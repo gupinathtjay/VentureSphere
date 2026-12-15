@@ -152,6 +152,7 @@ export function LandingPage() {
                 alt="Connected global business ecosystem architecture"
                 className="w-full h-full object-cover"
                 fallbackKind="startup"
+                eager
               />
             </div>
           </div>

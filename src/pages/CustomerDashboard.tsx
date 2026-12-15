@@ -464,14 +464,27 @@ export function CustomerOrdersView() {
 
                 <div className="divide-y divide-slate-800/70">
                   {order.items.map((item, i) => (
-                    <div key={`${item.productId}_${i}`} className="py-2.5 flex items-center justify-between text-sm">
-                      <div>
-                        <span className="text-[#F8FAFC] font-medium">{item.name}</span>
-                        <span className="text-xs text-[#94A3B8] ml-2">
-                          × {item.quantity} ({item.sellerName})
-                        </span>
+                    <div key={`${item.productId}_${i}`} className="py-2.5 flex items-center justify-between gap-3 text-sm">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Link
+                          to={`/marketplace/${item.productId}`}
+                          className="w-10 h-10 rounded-lg overflow-hidden bg-[#111827] border border-slate-800 shrink-0"
+                        >
+                          <ResilientImage src={item.image} alt={item.name} label={item.name} />
+                        </Link>
+                        <div className="min-w-0">
+                          <Link
+                            to={`/marketplace/${item.productId}`}
+                            className="text-[#F8FAFC] font-medium hover:text-[#3478F6] transition-colors truncate block"
+                          >
+                            {item.name}
+                          </Link>
+                          <span className="text-xs text-[#94A3B8]">
+                            × {item.quantity} ({item.sellerName})
+                          </span>
+                        </div>
                       </div>
-                      <span className="font-mono-tabular text-[#F8FAFC]">
+                      <span className="font-mono-tabular text-[#F8FAFC] shrink-0">
                         {formatCurrency(normalizeToPoisha(item.lineTotal, order.currency), 'BDT')}
                       </span>
                     </div>

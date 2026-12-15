@@ -371,6 +371,31 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'folder', 'fileName', 'mimeType', 'byteLength', 'chunkCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'folder', 'fileName', 'mimeType', 'byteLength', 'chunkCount', 'sha256', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.ownerId)
+        && data.folder in ['product-images', 'profile-images']
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 120
+        && data.mimeType in ['image/jpeg', 'image/png', 'image/webp']
+        && data.byteLength is number && data.byteLength >= 1 && data.byteLength <= 5242880
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 20
+        && (!('sha256' in data) || (data.sha256 is string && data.sha256.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaChunk(data) {
+      return data.keys().hasAll(['index', 'ownerId', 'data'])
+        && data.keys().hasOnly(['index', 'ownerId', 'data'])
+        && data.index is number && data.index >= 0 && data.index < 20
+        && isValidId(data.ownerId)
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 600000;
+    }
+
     // --- Collection Rules ---
 
     // 1. Users (PII Protected)
@@ -881,6 +906,50 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update: if isValidId(settingId) && isAdmin() && isValidPlatformSettings(incoming());
       allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    // 17. Persistent Media Assets & Binary Chunks
+    match /mediaAssets/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(mediaId)
+        && isValidMediaAsset(incoming())
+        && incoming().id == mediaId
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(mediaId)
+        && isValidMediaAsset(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(mediaId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(mediaId) && isValidId(chunkId);
+        allow list: if isSignedIn() && isValidId(mediaId) && (
+          get(/databases/$(database)/documents/mediaAssets/$(mediaId)).data.ownerId == request.auth.uid
+          || isAdmin()
+        );
+        allow create: if isSignedIn()
+          && isValidId(mediaId)
+          && isValidId(chunkId)
+          && isValidMediaChunk(incoming())
+          && incoming().ownerId == request.auth.uid
+          && get(/databases/$(database)/documents/mediaAssets/$(mediaId)).data.ownerId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isValidId(mediaId)
+          && isValidId(chunkId)
+          && (
+            get(/databases/$(database)/documents/mediaAssets/$(mediaId)).data.ownerId == request.auth.uid
+            || isAdmin()
+          );
+      }
     }
   }
 }

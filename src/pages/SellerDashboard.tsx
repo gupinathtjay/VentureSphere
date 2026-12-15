@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Eye,
   Link2,
+  Loader2,
   Package,
   Plus,
   Trash2,
@@ -30,6 +31,7 @@ import { useToast } from '../context/ToastContext.tsx';
 import {
   formatCurrency,
   formatDateLabel,
+  isLegacyEphemeralUploadUrl,
   normalizeToPoisha,
   poishaToTaka,
   productFormSchema,
@@ -44,7 +46,11 @@ import {
   updateProduct,
   updateSellerOrderStatus,
 } from '../services/firestoreService.ts';
-import { uploadProductImage, validateImageFile } from '../services/storageService.ts';
+import {
+  deleteStorageFileByUrl,
+  uploadProductImage,
+  validateImageFile,
+} from '../services/storageService.ts';
 
 const PRESET_IMAGES = [
   { label: 'Workstation Hardware', url: '/src/assets/images/product_hardware_node_1795940888887.jpg' },
@@ -230,8 +236,14 @@ export function SellerProductsView() {
   const [sku, setSku] = useState('');
   const [shippingInfo, setShippingInfo] = useState('Nationwide delivery across Bangladesh within 2–4 business days.');
   const [images, setImages] = useState<string[]>([PRESET_IMAGES[0].url]);
+  const [initialProductImages, setInitialProductImages] = useState<string[]>([]);
+  const [sessionUploadedUrls, setSessionUploadedUrls] = useState<string[]>([]);
+  const sessionFileCacheRef = useRef<Map<string, string>>(new Map());
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState('');
+  const [uploadingFileName, setUploadingFileName] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [specifications, setSpecifications] = useState<ProductSpecification[]>([]);
   const [sourceUrl, setSourceUrl] = useState('');
@@ -243,6 +255,17 @@ export function SellerProductsView() {
     const unsub = subscribeSellerProducts(firebaseUser.uid, setProducts);
     return () => unsub();
   }, [firebaseUser]);
+
+  const resetUploadState = () => {
+    setNewImageUrl('');
+    setUploadingImage(false);
+    setUploadProgress(0);
+    setUploadStage('');
+    setUploadingFileName('');
+    setUploadError('');
+    setSessionUploadedUrls([]);
+    sessionFileCacheRef.current.clear();
+  };
 
   const openCreate = (mode: 'manual' | 'url' = 'manual') => {
     setEditing(null);
@@ -258,9 +281,8 @@ export function SellerProductsView() {
     setSku('');
     setShippingInfo('Nationwide delivery across Bangladesh within 2–4 business days.');
     setImages([PRESET_IMAGES[0].url]);
-    setNewImageUrl('');
-    setUploadingImage(false);
-    setUploadError('');
+    setInitialProductImages([]);
+    resetUploadState();
     setSpecifications([]);
     setSourceUrl('');
     setSourceType(mode === 'url' ? 'url_import' : 'manual');
@@ -269,6 +291,7 @@ export function SellerProductsView() {
   };
 
   const openEdit = (p: Product) => {
+    const existingImgs = p.images && p.images.length > 0 ? p.images : [];
     setEditing(p);
     setEntryMode(p.sourceType === 'url_import' ? 'url' : 'manual');
     setImportUrl(p.sourceUrl || '');
@@ -281,15 +304,24 @@ export function SellerProductsView() {
     setBrand(p.brand || '');
     setSku(p.sku || '');
     setShippingInfo(p.shippingInfo || '');
-    setImages(p.images && p.images.length > 0 ? p.images : []);
-    setNewImageUrl('');
-    setUploadingImage(false);
-    setUploadError('');
+    setImages(existingImgs);
+    setInitialProductImages(existingImgs);
+    resetUploadState();
     setSpecifications(p.specifications || []);
     setSourceUrl(p.sourceUrl || '');
     setSourceType(p.sourceType || 'manual');
     setStatus(p.status === 'suspended' ? 'draft' : p.status);
     setModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    if (saving || uploadingImage) return;
+    const orphanUrls = sessionUploadedUrls.filter((u) => !initialProductImages.includes(u));
+    if (orphanUrls.length > 0) {
+      void Promise.allSettled(orphanUrls.map((u) => deleteStorageFileByUrl(u)));
+    }
+    resetUploadState();
+    setModalOpen(false);
   };
 
   const handleImportFromUrl = async () => {
@@ -386,7 +418,10 @@ export function SellerProductsView() {
     setUploadError('');
 
     if (!file) {
-      setUploadingImage(false);
+      return;
+    }
+
+    if (uploadingImage) {
       return;
     }
 
@@ -418,19 +453,53 @@ export function SellerProductsView() {
       return;
     }
 
+    const fileSignature = `${file.name}:${file.size}:${file.lastModified}`;
+    const cachedUrl = sessionFileCacheRef.current.get(fileSignature);
+    if (cachedUrl && images.includes(cachedUrl)) {
+      showToast('This image is already attached to this product.', 'info');
+      return;
+    }
+
     setUploadingImage(true);
+    setUploadProgress(5);
+    setUploadStage('Validating image...');
+    setUploadingFileName(file.name);
+
     try {
       const idToken = await getIdToken().catch(() => null);
-      const downloadUrl = await uploadProductImage(firebaseUser.uid, file, idToken || undefined);
+      const downloadUrl = await uploadProductImage(
+        firebaseUser.uid,
+        file,
+        idToken || undefined,
+        (percent, stage) => {
+          setUploadProgress(percent);
+          setUploadStage(stage);
+        },
+      );
+      sessionFileCacheRef.current.set(fileSignature, downloadUrl);
+      setSessionUploadedUrls((prev) => (prev.includes(downloadUrl) ? prev : [...prev, downloadUrl]));
       setImages((prev) => (prev.includes(downloadUrl) ? prev : [...prev, downloadUrl].slice(0, 6)));
       setUploadError('');
-      showToast('Product image uploaded.', 'success');
+      showToast('Product image uploaded to permanent storage.', 'success');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to upload image. You can add an image URL below.';
       setUploadError(msg);
       showToast(msg, 'error');
     } finally {
       setUploadingImage(false);
+      setUploadProgress(0);
+      setUploadStage('');
+      setUploadingFileName('');
+    }
+  };
+
+  const handleRemoveImage = (idx: number) => {
+    const targetUrl = images[idx];
+    setImages((prev) => prev.filter((_, i) => i !== idx));
+    if (!targetUrl) return;
+    if (sessionUploadedUrls.includes(targetUrl) && !initialProductImages.includes(targetUrl)) {
+      setSessionUploadedUrls((prev) => prev.filter((u) => u !== targetUrl));
+      void deleteStorageFileByUrl(targetUrl);
     }
   };
 
@@ -502,6 +571,11 @@ export function SellerProductsView() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || !profile) return;
+    if (saving) return;
+    if (uploadingImage) {
+      showToast('Please wait for the product image upload to finish before saving.', 'info');
+      return;
+    }
     if (!firebaseUser.emailVerified) {
       showToast('Verify your email address before creating or editing products.', 'info');
       return;
@@ -553,6 +627,10 @@ export function SellerProductsView() {
           sourceType: parsed.data.sourceType,
           status: parsed.data.stock === 0 ? 'out_of_stock' : (parsed.data.status as ProductStatus),
         });
+        const removedOldUrls = initialProductImages.filter((u) => !cleanImages.includes(u));
+        if (removedOldUrls.length > 0) {
+          void Promise.allSettled(removedOldUrls.map((u) => deleteStorageFileByUrl(u)));
+        }
         showToast('Product updated.', 'success');
       } else {
         await createProduct({
@@ -574,6 +652,7 @@ export function SellerProductsView() {
         });
         showToast('Product saved to your catalog.', 'success');
       }
+      resetUploadState();
       setModalOpen(false);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save product.', 'error');
@@ -584,9 +663,13 @@ export function SellerProductsView() {
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    const imagesToCleanup = [...(deleteTarget.images || [])];
     setSaving(true);
     try {
       await deleteProduct(deleteTarget.id);
+      if (imagesToCleanup.length > 0) {
+        void Promise.allSettled(imagesToCleanup.map((u) => deleteStorageFileByUrl(u)));
+      }
       showToast('Product deleted.', 'info');
       setDeleteTarget(null);
     } catch (err) {
@@ -664,11 +747,14 @@ export function SellerProductsView() {
                       </div>
                       <div className="min-w-0">
                         <div className="font-medium text-[#F8FAFC] truncate max-w-[240px]">{p.name}</div>
-                        <div className="text-xs text-[#94A3B8] flex items-center gap-2">
+                        <div className="text-xs text-[#94A3B8] flex flex-wrap items-center gap-2">
                           {p.brand && <span>{p.brand}</span>}
                           {p.sku && <span className="font-mono-tabular">SKU: {p.sku}</span>}
                           {p.sourceType === 'url_import' && (
                             <span className="text-[#3478F6]">· URL Imported</span>
+                          )}
+                          {p.images?.some((img) => isLegacyEphemeralUploadUrl(img)) && (
+                            <span className="text-amber-400 font-medium">· Re-upload image</span>
                           )}
                         </div>
                       </div>
@@ -734,8 +820,9 @@ export function SellerProductsView() {
               </h2>
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
-                className="text-sm text-[#94A3B8] hover:text-[#F8FAFC]"
+                disabled={saving || uploadingImage}
+                onClick={handleCloseModal}
+                className="text-sm text-[#94A3B8] hover:text-[#F8FAFC] disabled:opacity-50"
               >
                 Close
               </button>
@@ -965,6 +1052,38 @@ export function SellerProductsView() {
                 </div>
               </div>
 
+              {uploadingImage && (
+                <div className="rounded-lg bg-[#111827] border border-[#3478F6]/40 px-3.5 py-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 min-w-0 text-[#F8FAFC]">
+                      <Loader2 className="w-3.5 h-3.5 text-[#3478F6] animate-spin shrink-0" />
+                      <span className="truncate font-medium">
+                        {uploadingFileName ? `Uploading ${uploadingFileName}` : 'Uploading image...'}
+                      </span>
+                    </div>
+                    <span className="font-mono-tabular text-[#3478F6] font-semibold shrink-0">
+                      {uploadProgress}%
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-[#3478F6] transition-all duration-200"
+                      style={{ width: `${Math.max(6, Math.min(100, uploadProgress))}%` }}
+                    />
+                  </div>
+                  {uploadStage && <div className="text-[11px] text-[#94A3B8]">{uploadStage}</div>}
+                </div>
+              )}
+
+              {images.some((u) => isLegacyEphemeralUploadUrl(u)) && (
+                <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <span>
+                    One or more images on this listing used an older temporary upload path (`/api/uploads/`). Remove the legacy thumbnail(s) and upload fresh images to store them permanently.
+                  </span>
+                </div>
+              )}
+
               {uploadError && (
                 <div className="rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/30 px-3 py-2 text-xs text-red-200 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
@@ -974,22 +1093,37 @@ export function SellerProductsView() {
 
               {images.length > 0 && (
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {images.map((imgUrl, idx) => (
-                    <div
-                      key={`${imgUrl}_${idx}`}
-                      className="relative aspect-square rounded-lg overflow-hidden bg-[#111827] border border-slate-800"
-                    >
-                      <ResilientImage src={imgUrl} alt={`Product ${idx + 1}`} label={`Image ${idx + 1}`} />
-                      <button
-                        type="button"
-                        onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
-                        className="absolute top-1 right-1 p-1 rounded-full bg-black/75 text-white hover:bg-[#EF4444]"
-                        aria-label={`Remove image ${idx + 1}`}
+                  {images.map((imgUrl, idx) => {
+                    const isLegacy = isLegacyEphemeralUploadUrl(imgUrl);
+                    return (
+                      <div
+                        key={`${imgUrl}_${idx}`}
+                        className={`relative aspect-square rounded-lg overflow-hidden bg-[#111827] border ${
+                          isLegacy ? 'border-amber-500/70' : 'border-slate-800'
+                        }`}
                       >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
+                        <ResilientImage src={imgUrl} alt={`Product ${idx + 1}`} label={`Image ${idx + 1}`} />
+                        {idx === 0 && !isLegacy && (
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[10px] font-medium text-[#F8FAFC]">
+                            Main
+                          </span>
+                        )}
+                        {isLegacy && (
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-amber-500/90 text-[10px] font-semibold text-black">
+                            Re-upload
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(idx)}
+                          className="absolute top-1 right-1 p-1 rounded-full bg-black/75 text-white hover:bg-[#EF4444]"
+                          aria-label={`Remove image ${idx + 1}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 
@@ -1117,17 +1251,24 @@ export function SellerProductsView() {
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-700 text-sm text-[#94A3B8]"
+                  disabled={saving || uploadingImage}
+                  onClick={handleCloseModal}
+                  className="px-4 py-2 rounded-lg border border-slate-700 text-sm text-[#94A3B8] disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
+                  disabled={saving || uploadingImage}
                   className="px-5 py-2 rounded-lg bg-[#6654F1] hover:bg-[#5543df] text-white text-sm font-semibold disabled:opacity-60"
                 >
-                  {saving ? 'Saving...' : editing ? 'Save Changes' : 'Save & Publish'}
+                  {uploadingImage
+                    ? 'Uploading Image...'
+                    : saving
+                      ? 'Saving...'
+                      : editing
+                        ? 'Save Changes'
+                        : 'Save & Publish'}
                 </button>
               </div>
             </div>

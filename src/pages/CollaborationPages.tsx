@@ -602,11 +602,12 @@ export function ProfileSettingsPage() {
     setSaving(true);
     try {
       let effectiveImage = sanitizeExternalUrl(profileImage);
+      let previousUrlToDelete = '';
       if (selectedFile) {
         const previousUrl = profileImage;
         effectiveImage = await uploadProfileImage(firebaseUser.uid, selectedFile);
         if (previousUrl && previousUrl !== effectiveImage) {
-          await deleteStorageFileByUrl(previousUrl);
+          previousUrlToDelete = previousUrl;
         }
         setProfileImage(effectiveImage);
         setSelectedFile(null);
@@ -616,6 +617,9 @@ export function ProfileSettingsPage() {
         }
       }
       await persistProfileUpdates(effectiveImage);
+      if (previousUrlToDelete) {
+        await deleteStorageFileByUrl(previousUrlToDelete);
+      }
       showToast('Profile settings saved.', 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to save profile.', 'error');

@@ -134,6 +134,7 @@ export function ProductDetailsPage() {
                 alt={product.name}
                 className="w-full h-full object-cover"
                 label={product.name}
+                eager
               />
             </div>
 

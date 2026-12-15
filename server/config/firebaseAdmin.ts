@@ -7,6 +7,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 interface FirebaseAppletConfig {
   projectId: string;
   firestoreDatabaseId?: string;
+  apiKey?: string;
 }
 
 let cachedConfig: FirebaseAppletConfig | null = null;

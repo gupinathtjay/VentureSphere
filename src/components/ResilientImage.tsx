@@ -8,6 +8,7 @@ interface ResilientImageProps {
   className?: string;
   fallbackKind?: 'product' | 'startup' | 'avatar';
   label?: string;
+  eager?: boolean;
 }
 
 export function ResilientImage({
@@ -16,6 +17,7 @@ export function ResilientImage({
   className = 'w-full h-full object-cover',
   fallbackKind = 'product',
   label,
+  eager = false,
 }: ResilientImageProps) {
   const [failed, setFailed] = useState(false);
   const safeSrc = sanitizeExternalUrl(src);
@@ -47,6 +49,8 @@ export function ResilientImage({
     <img
       src={safeSrc}
       alt={alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

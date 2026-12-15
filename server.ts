@@ -8,7 +8,11 @@ import { apiLimiter } from './server/middleware/rateLimit.ts';
 import healthRouter from './server/routes/health.ts';
 import paymentsRouter, { handleStripeWebhook } from './server/routes/payments.ts';
 import productsRouter from './server/routes/products.ts';
-import { handleProductImageUpload, handleServeUploadedImage } from './server/routes/uploads.ts';
+import {
+  handleProductImageUpload,
+  handleServeMediaAsset,
+  handleServeUploadedImage,
+} from './server/routes/uploads.ts';
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
@@ -29,6 +33,7 @@ async function startServer() {
     requireAuth,
     handleProductImageUpload,
   );
+  app.get('/api/media/:mediaId', handleServeMediaAsset);
   app.get('/api/uploads/:filename', handleServeUploadedImage);
 
   app.use(express.json({ limit: '1mb' }));

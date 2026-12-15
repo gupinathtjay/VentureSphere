@@ -27,6 +27,7 @@ export function sanitizeExternalUrl(raw?: string | null): string {
   if (
     trimmed.startsWith('/src/assets/') ||
     trimmed.startsWith('/assets/') ||
+    trimmed.startsWith('/api/media/') ||
     trimmed.startsWith('/api/uploads/')
   ) {
     return trimmed;
@@ -40,6 +41,10 @@ export function sanitizeExternalUrl(raw?: string | null): string {
   } catch {
     return '';
   }
+}
+
+export function isLegacyEphemeralUploadUrl(url?: string | null): boolean {
+  return Boolean(url && url.trim().startsWith('/api/uploads/'));
 }
 
 /**
