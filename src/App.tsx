@@ -21,6 +21,7 @@ import {
   AdminStartupsView,
   AdminUsersView,
 } from './pages/AdminDashboard.tsx';
+import { AdminFeaturedView } from './pages/AdminFeaturedView.tsx';
 import { LoginPage, RegisterPage } from './pages/AuthPages.tsx';
 import { CartCheckoutPage } from './pages/CartCheckoutPage.tsx';
 import { MessagesPage, NotificationsPage, ProfileSettingsPage } from './pages/CollaborationPages.tsx';
@@ -51,6 +52,8 @@ import {
   SellerOverview,
   SellerProductsView,
 } from './pages/SellerDashboard.tsx';
+import { SellerPortalPage } from './pages/SellerPortalPage.tsx';
+import { SellerPromotionView } from './pages/SellerPromotionView.tsx';
 import { StartupDetailsPage } from './pages/StartupDetailsPage.tsx';
 import { StartupHubPage } from './pages/StartupHubPage.tsx';
 
@@ -105,6 +108,7 @@ export default function App() {
                   <Route path="/" element={<LandingPage />} />
                   <Route path="/marketplace" element={<MarketplacePage />} />
                   <Route path="/marketplace/:productId" element={<ProductDetailsPage />} />
+                  <Route path="/sellers/:sellerId" element={<SellerPortalPage />} />
                   <Route path="/startup-hub" element={<StartupHubPage />} />
                   <Route path="/startup-hub/:startupId" element={<StartupDetailsPage />} />
                   <Route path="/cart" element={<CartCheckoutPage />} />
@@ -154,6 +158,7 @@ export default function App() {
                 >
                   <Route index element={<SellerOverview />} />
                   <Route path="products" element={<SellerProductsView />} />
+                  <Route path="promotions" element={<SellerPromotionView />} />
                   <Route path="orders" element={<SellerOrdersView />} />
                   <Route path="analytics" element={<SellerAnalyticsView />} />
                 </Route>
@@ -200,6 +205,7 @@ export default function App() {
                   <Route index element={<AdminOverview />} />
                   <Route path="users" element={<AdminUsersView />} />
                   <Route path="products" element={<AdminProductsView />} />
+                  <Route path="featured" element={<AdminFeaturedView />} />
                   <Route path="startups" element={<AdminStartupsView />} />
                   <Route path="orders" element={<AdminOrdersView />} />
                   <Route path="reports" element={<AdminReportsView />} />

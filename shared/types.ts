@@ -35,7 +35,24 @@ export type StartupStatus = 'active' | 'draft' | 'suspended';
 
 export type InterestStatus = 'pending' | 'reviewing' | 'accepted' | 'declined';
 
-export type NotificationType = 'order' | 'message' | 'product' | 'startup_interest' | 'account';
+export type NotificationType = 'order' | 'message' | 'product' | 'startup_interest' | 'account' | 'promotion';
+
+export type PromotionRequestStatus =
+  | 'pending_payment'
+  | 'payment_verification'
+  | 'pending_admin_approval'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'removed';
+
+export type PromotionPaymentStatus =
+  | 'pending'
+  | 'payment_verification'
+  | 'verified'
+  | 'failed'
+  | 'cancelled'
+  | 'refunded';
 
 export interface UserProfile {
   uid: string;
@@ -97,6 +114,8 @@ export interface Product {
   sourceUrl?: string;
   sourceType?: ProductSourceType;
   status: ProductStatus;
+  rating?: number;
+  reviewCount?: number;
   isSample: boolean;
   publishedAt?: unknown;
   createdAt: unknown;
@@ -313,6 +332,89 @@ export interface ImportedProductMetadata {
   referencePriceNote?: string;
   warnings?: string[];
   message?: string;
+}
+
+export interface PromotionPackage {
+  id: string;
+  name: string;
+  description: string;
+  durationDays: number;
+  /** Stored in integer poisha (BDT, 100 poisha = ৳ 1) */
+  amountPoisha: number;
+  priorityHint?: string;
+}
+
+export interface FeaturedProduct {
+  id: string;
+  productId: string;
+  sellerId: string;
+  sellerName: string;
+  adminId: string;
+  requestId?: string;
+  productName: string;
+  productDescription: string;
+  productCategory: string;
+  productPrice: number;
+  productCurrency: string;
+  productImage: string;
+  productRating?: number;
+  displayOrder: number;
+  promotionStart: unknown;
+  promotionEnd: unknown;
+  isActive: boolean;
+  viewCount: number;
+  clickCount: number;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface PromotionRequest {
+  id: string;
+  sellerId: string;
+  sellerName: string;
+  productId: string;
+  productName: string;
+  productImage?: string;
+  productPrice: number;
+  packageId: string;
+  packageName: string;
+  durationDays: number;
+  /** Stored in integer poisha (BDT) */
+  amount: number;
+  currency: string;
+  paymentStatus: PromotionPaymentStatus;
+  approvalStatus: PromotionRequestStatus;
+  rejectionReason?: string;
+  transactionId?: string;
+  paymentSessionId?: string;
+  paymentProvider?: PaymentProviderType | 'test_sandbox';
+  isTestPayment?: boolean;
+  paidAt?: unknown;
+  reviewedBy?: string;
+  reviewedAt?: unknown;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface PromotionPayment {
+  id: string;
+  requestId: string;
+  sellerId: string;
+  sellerName: string;
+  productId: string;
+  productName: string;
+  packageId: string;
+  /** Stored in integer poisha (BDT) */
+  amount: number;
+  currency: string;
+  transactionId: string;
+  providerSessionId?: string;
+  paymentMethod: PaymentProviderType | 'test_sandbox';
+  verificationStatus: PromotionPaymentStatus;
+  isTestPayment: boolean;
+  verifiedAt?: unknown;
+  createdAt: unknown;
+  updatedAt: unknown;
 }
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'gupinath.eh@gmail.com';

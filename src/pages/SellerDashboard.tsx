@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   CheckCircle2,
@@ -9,12 +10,15 @@ import {
   Loader2,
   Package,
   Plus,
+  Sparkles,
+  Star,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type {
+  FeaturedProduct,
   ImportedProductMetadata,
   Order,
   OrderStatus,
@@ -41,6 +45,7 @@ import {
 import {
   createProduct,
   deleteProduct,
+  subscribeFeaturedProductsPublic,
   subscribeSellerOrders,
   subscribeSellerProducts,
   updateProduct,
@@ -250,10 +255,18 @@ export function SellerProductsView() {
   const [sourceType, setSourceType] = useState<ProductSourceType>('manual');
   const [status, setStatus] = useState<'active' | 'draft' | 'out_of_stock'>('active');
 
+  const [featuredProductIds, setFeaturedProductIds] = useState<Set<string>>(new Set());
+
   useEffect(() => {
     if (!firebaseUser) return;
     const unsub = subscribeSellerProducts(firebaseUser.uid, setProducts);
-    return () => unsub();
+    const unsubFeatured = subscribeFeaturedProductsPublic((items: FeaturedProduct[]) => {
+      setFeaturedProductIds(new Set(items.filter((fp) => fp.sellerId === firebaseUser.uid).map((fp) => fp.productId)));
+    });
+    return () => {
+      unsub();
+      unsubFeatured();
+    };
   }, [firebaseUser]);
 
   const resetUploadState = () => {
@@ -689,6 +702,22 @@ export function SellerProductsView() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          {firebaseUser && (
+            <Link
+              to={`/sellers/${firebaseUser.uid}`}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#151D2E] border border-slate-700 hover:border-[#3478F6] text-[#F8FAFC] text-sm font-medium whitespace-nowrap"
+            >
+              <ExternalLink className="w-4 h-4 text-[#3478F6]" />
+              <span>View My Storefront Portal</span>
+            </Link>
+          )}
+          <Link
+            to="/dashboard/seller/promotions"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#151D2E] border border-amber-500/40 hover:border-amber-400 text-amber-300 text-sm font-medium whitespace-nowrap"
+          >
+            <Sparkles className="w-4 h-4 text-amber-400" />
+            <span>Promote Product</span>
+          </Link>
           <button
             type="button"
             onClick={() => openCreate('url')}
@@ -746,7 +775,18 @@ export function SellerProductsView() {
                         <ResilientImage src={p.images[0]} alt={p.name} label={p.name} />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-medium text-[#F8FAFC] truncate max-w-[240px]">{p.name}</div>
+                        <div className="font-medium text-[#F8FAFC] flex items-center gap-2">
+                          <span className="truncate max-w-[210px]">{p.name}</span>
+                          {featuredProductIds.has(p.id) && (
+                            <span
+                              title="Approved by Admin and currently live on homepage Featured Products"
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-medium text-amber-400 shrink-0"
+                            >
+                              <Star className="w-2.5 h-2.5 fill-amber-400" />
+                              Featured
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-[#94A3B8] flex flex-wrap items-center gap-2">
                           {p.brand && <span>{p.brand}</span>}
                           {p.sku && <span className="font-mono-tabular">SKU: {p.sku}</span>}

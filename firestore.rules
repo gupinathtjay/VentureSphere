@@ -129,7 +129,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'sellerId', 'sellerName', 'name', 'description', 'category', 'price', 'currency',
           'stock', 'images', 'brand', 'sku', 'shippingInfo', 'specifications', 'sourceUrl', 'sourceType',
-          'status', 'isSample', 'publishedAt', 'createdAt', 'updatedAt'
+          'status', 'rating', 'reviewCount', 'isSample', 'publishedAt', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && isValidId(data.sellerId)
@@ -149,6 +149,8 @@ service cloud.firestore {
         && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 800))
         && (!('sourceType' in data) || (data.sourceType in ['manual', 'url_import']))
         && data.status in ['active', 'draft', 'out_of_stock', 'suspended']
+        && (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5))
+        && (!('reviewCount' in data) || (data.reviewCount is number && data.reviewCount >= 0))
         && data.isSample is bool
         && (!('publishedAt' in data) || data.publishedAt is timestamp)
         && data.createdAt is timestamp
@@ -332,7 +334,7 @@ service cloud.firestore {
         && isValidId(data.id)
         && isValidId(data.userId)
         && isValidId(data.actorId)
-        && data.type in ['order', 'message', 'product', 'startup_interest', 'account']
+        && data.type in ['order', 'message', 'product', 'startup_interest', 'account', 'promotion']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.body is string && data.body.size() >= 1 && data.body.size() <= 500
         && (!('link' in data) || (data.link is string && data.link.size() <= 240))
@@ -394,6 +396,117 @@ service cloud.firestore {
         && data.index is number && data.index >= 0 && data.index < 20
         && isValidId(data.ownerId)
         && data.data is string && data.data.size() >= 1 && data.data.size() <= 600000;
+    }
+
+    function isValidFeaturedProduct(data) {
+      return data.keys().hasAll([
+          'id', 'productId', 'sellerId', 'sellerName', 'adminId', 'productName',
+          'productCategory', 'productPrice', 'productCurrency', 'displayOrder',
+          'promotionStart', 'promotionEnd', 'isActive', 'viewCount', 'clickCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'productId', 'sellerId', 'sellerName', 'adminId', 'requestId',
+          'productName', 'productDescription', 'productCategory', 'productPrice',
+          'productCurrency', 'productImage', 'productRating', 'displayOrder',
+          'promotionStart', 'promotionEnd', 'isActive', 'viewCount', 'clickCount',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.productId)
+        && isValidId(data.sellerId)
+        && isValidId(data.adminId)
+        && (!('requestId' in data) || (data.requestId is string && data.requestId.size() <= 128))
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 120
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140
+        && (!('productDescription' in data) || (data.productDescription is string && data.productDescription.size() <= 3000))
+        && data.productCategory is string && data.productCategory.size() >= 1 && data.productCategory.size() <= 80
+        && data.productPrice is number && data.productPrice >= 0 && data.productPrice <= 1000000000
+        && data.productCurrency is string && data.productCurrency.size() >= 3 && data.productCurrency.size() <= 6
+        && (!('productImage' in data) || (data.productImage is string && data.productImage.size() <= 800))
+        && (!('productRating' in data) || (data.productRating is number && data.productRating >= 0 && data.productRating <= 5))
+        && data.displayOrder is number && data.displayOrder >= 0 && data.displayOrder <= 10000
+        && data.promotionStart is timestamp
+        && data.promotionEnd is timestamp
+        && data.promotionEnd > data.promotionStart
+        && data.isActive is bool
+        && data.viewCount is number && data.viewCount >= 0
+        && data.clickCount is number && data.clickCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromotionRequest(data) {
+      return data.keys().hasAll([
+          'id', 'sellerId', 'sellerName', 'productId', 'productName', 'productPrice',
+          'packageId', 'packageName', 'durationDays', 'amount', 'currency',
+          'paymentStatus', 'approvalStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sellerId', 'sellerName', 'productId', 'productName', 'productImage',
+          'productPrice', 'packageId', 'packageName', 'durationDays', 'amount', 'currency',
+          'paymentStatus', 'approvalStatus', 'rejectionReason', 'transactionId',
+          'paymentSessionId', 'paymentProvider', 'isTestPayment', 'paidAt',
+          'reviewedBy', 'reviewedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.sellerId)
+        && isValidId(data.productId)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 120
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140
+        && (!('productImage' in data) || (data.productImage is string && data.productImage.size() <= 800))
+        && data.productPrice is number && data.productPrice >= 0 && data.productPrice <= 1000000000
+        && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
+        && data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 120
+        && data.durationDays is number && data.durationDays >= 1 && data.durationDays <= 365
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 6
+        && data.paymentStatus in ['pending', 'payment_verification', 'verified', 'failed', 'cancelled', 'refunded']
+        && data.approvalStatus in [
+          'pending_payment', 'payment_verification', 'pending_admin_approval',
+          'approved', 'rejected', 'expired', 'removed'
+        ]
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 500))
+        && (!('transactionId' in data) || (data.transactionId is string && data.transactionId.size() <= 200))
+        && (!('paymentSessionId' in data) || (data.paymentSessionId is string && data.paymentSessionId.size() <= 200))
+        && (!('paymentProvider' in data) || (data.paymentProvider in ['stripe', 'sslcommerz', 'bkash', 'test_sandbox']))
+        && (!('isTestPayment' in data) || data.isTestPayment is bool)
+        && (!('paidAt' in data) || data.paidAt is timestamp)
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 128))
+        && (!('reviewedAt' in data) || data.reviewedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPromotionPayment(data) {
+      return data.keys().hasAll([
+          'id', 'requestId', 'sellerId', 'sellerName', 'productId', 'productName',
+          'packageId', 'amount', 'currency', 'transactionId', 'paymentMethod',
+          'verificationStatus', 'isTestPayment', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'requestId', 'sellerId', 'sellerName', 'productId', 'productName',
+          'packageId', 'amount', 'currency', 'transactionId', 'providerSessionId',
+          'paymentMethod', 'verificationStatus', 'isTestPayment', 'verifiedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.requestId)
+        && isValidId(data.sellerId)
+        && isValidId(data.productId)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 120
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 140
+        && data.packageId is string && data.packageId.size() >= 1 && data.packageId.size() <= 80
+        && data.amount is number && data.amount > 0 && data.amount <= 100000000
+        && data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 6
+        && data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 200
+        && (!('providerSessionId' in data) || (data.providerSessionId is string && data.providerSessionId.size() <= 200))
+        && data.paymentMethod in ['stripe', 'sslcommerz', 'bkash', 'test_sandbox']
+        && data.verificationStatus in ['pending', 'payment_verification', 'verified', 'failed', 'cancelled', 'refunded']
+        && data.isTestPayment is bool
+        && (!('verifiedAt' in data) || data.verifiedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // --- Collection Rules ---
@@ -950,6 +1063,131 @@ service cloud.firestore {
             || isAdmin()
           );
       }
+    }
+
+    // 18. Admin-Only Featured Products Showcase
+    match /featuredProducts/{featuredId} {
+      allow get: if isValidId(featuredId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(featuredId)
+        && isValidFeaturedProduct(incoming())
+        && incoming().id == featuredId
+        && incoming().adminId == request.auth.uid
+        && incoming().viewCount == 0
+        && incoming().clickCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(featuredId) && (
+        (
+          isAdmin()
+          && isValidFeaturedProduct(incoming())
+          && incoming().id == existing().id
+          && incoming().productId == existing().productId
+          && incoming().sellerId == existing().sellerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+        ) || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['viewCount'])
+          && incoming().viewCount is number
+          && incoming().viewCount == existing().viewCount + 1
+        ) || (
+          incoming().diff(existing()).affectedKeys().hasOnly(['clickCount'])
+          && incoming().clickCount is number
+          && incoming().clickCount == existing().clickCount + 1
+        )
+      );
+      allow delete: if isAdmin() && isValidId(featuredId);
+    }
+
+    // 19. Paid Featured Product Promotion Requests
+    match /promotionRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        existing().sellerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.sellerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidPromotionRequest(incoming())
+        && incoming().id == requestId
+        && incoming().sellerId == request.auth.uid
+        && (hasRole('seller') || isAdmin())
+        && incoming().paymentStatus == 'pending'
+        && incoming().approvalStatus == 'pending_payment'
+        && exists(/databases/$(database)/documents/products/$(incoming().productId))
+        && get(/databases/$(database)/documents/products/$(incoming().productId)).data.sellerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(requestId)
+        && isValidPromotionRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().sellerId == existing().sellerId
+        && incoming().productId == existing().productId
+        && incoming().packageId == existing().packageId
+        && incoming().amount == existing().amount
+        && incoming().currency == existing().currency
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && (incoming().approvalStatus != 'approved' || incoming().paymentStatus == 'verified')
+          ) || (
+            existing().sellerId == request.auth.uid
+            && existing().approvalStatus == 'pending_payment'
+            && existing().paymentStatus == 'pending'
+            && incoming().paymentStatus == 'payment_verification'
+            && incoming().approvalStatus == 'payment_verification'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'approvalStatus', 'transactionId', 'paymentSessionId',
+              'paymentProvider', 'isTestPayment', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(requestId) && (
+        isAdmin() || (
+          existing().sellerId == request.auth.uid
+          && existing().paymentStatus == 'pending'
+        )
+      );
+    }
+
+    // 20. Promotion Payment Verification Ledger
+    match /promotionPayments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (
+        existing().sellerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        resource.data.sellerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(paymentId)
+        && isValidPromotionPayment(incoming())
+        && incoming().id == paymentId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            incoming().sellerId == request.auth.uid
+            && (hasRole('seller') || isAdmin())
+            && incoming().verificationStatus in ['pending', 'payment_verification']
+            && exists(/databases/$(database)/documents/promotionRequests/$(incoming().requestId))
+            && get(/databases/$(database)/documents/promotionRequests/$(incoming().requestId)).data.sellerId == request.auth.uid
+          )
+        );
+      allow update: if isAdmin()
+        && isValidId(paymentId)
+        && isValidPromotionPayment(incoming())
+        && incoming().id == existing().id
+        && incoming().requestId == existing().requestId
+        && incoming().sellerId == existing().sellerId
+        && incoming().amount == existing().amount
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(paymentId);
     }
   }
 }

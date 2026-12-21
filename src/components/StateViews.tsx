@@ -51,7 +51,7 @@ export function StatusText({
   status: string;
 }) {
   const normalized = status.toLowerCase();
-  if (['active', 'paid', 'successful', 'delivered', 'accepted', 'resolved', 'confirmed'].includes(normalized)) {
+  if (['active', 'paid', 'successful', 'delivered', 'accepted', 'resolved', 'confirmed', 'approved', 'verified'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#10B981] whitespace-nowrap">
         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -59,7 +59,7 @@ export function StatusText({
       </span>
     );
   }
-  if (['suspended', 'failed', 'cancelled', 'declined', 'out_of_stock'].includes(normalized)) {
+  if (['suspended', 'failed', 'cancelled', 'declined', 'out_of_stock', 'rejected', 'removed'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#EF4444] whitespace-nowrap">
         <XCircle className="w-3.5 h-3.5 shrink-0" />
@@ -67,7 +67,7 @@ export function StatusText({
       </span>
     );
   }
-  if (['pending', 'processing', 'reviewing', 'draft', 'new', 'shipped', 'requested'].includes(normalized)) {
+  if (['pending', 'processing', 'reviewing', 'draft', 'new', 'shipped', 'requested', 'pending_payment', 'payment_verification', 'pending_admin_approval'].includes(normalized)) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-400 whitespace-nowrap">
         <Clock className="w-3.5 h-3.5 shrink-0" />

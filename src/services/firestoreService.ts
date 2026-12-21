@@ -4,18 +4,21 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { formatBdtFromPoisha, normalizeToPoisha, takaToPoisha } from '../../shared/currency.ts';
+import { isFeaturedProductCurrentlyActive } from '../../shared/promotions.ts';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   type AccountStatus,
@@ -24,6 +27,7 @@ import {
   type ChatMessage,
   type ContactInquiry,
   type Conversation,
+  type FeaturedProduct,
   type InvestorInterest,
   type NotificationItem,
   type NotificationType,
@@ -37,6 +41,10 @@ import {
   type ProductSourceType,
   type ProductSpecification,
   type ProductStatus,
+  type PromotionPackage,
+  type PromotionPayment,
+  type PromotionRequest,
+  type PromotionRequestStatus,
   type PublicProfile,
   type PublicRole,
   type ShippingAddress,
@@ -1471,3 +1479,557 @@ export async function seedSampleEcosystemData(adminUid: string, adminName: strin
     handleFirestoreError(err, OperationType.WRITE, 'products/startups sample seed');
   }
 }
+
+// ============================================================================
+// ADMIN-ONLY FEATURED PRODUCTS & PROMOTION REQUESTS
+// ============================================================================
+
+function toSortMillis(val: unknown): number {
+  if (!val) return 0;
+  if (val instanceof Date) return val.getTime();
+  if (typeof val === 'number') return val;
+  if (typeof val === 'string') {
+    const t = Date.parse(val);
+    return Number.isNaN(t) ? 0 : t;
+  }
+  if (typeof val === 'object' && val !== null) {
+    if ('toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
+      return (val as { toDate: () => Date }).toDate().getTime();
+    }
+    if ('seconds' in val && typeof (val as { seconds: number }).seconds === 'number') {
+      return (val as { seconds: number }).seconds * 1000;
+    }
+  }
+  return 0;
+}
+
+export function subscribeFeaturedProductsPublic(
+  callback: (items: FeaturedProduct[]) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'featuredProducts'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as FeaturedProduct)
+        .filter((fp) => isFeaturedProductCurrentlyActive(fp))
+        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+      callback(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'featuredProducts');
+    },
+  );
+}
+
+export function subscribeAllFeaturedProductsAdmin(
+  callback: (items: FeaturedProduct[]) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'featuredProducts'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as FeaturedProduct)
+        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0));
+      callback(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'featuredProducts');
+    },
+  );
+}
+
+export function subscribeSellerActiveProducts(
+  sellerId: string,
+  callback: (products: Product[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'products'),
+    where('sellerId', '==', sellerId),
+    where('status', '==', 'active'),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as Product)
+        .sort((a, b) => toSortMillis(b.createdAt) - toSortMillis(a.createdAt));
+      callback(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'products');
+    },
+  );
+}
+
+export async function createFeaturedProductAdmin(input: {
+  adminId: string;
+  product: Product;
+  displayOrder: number;
+  promotionStart: Date;
+  promotionEnd: Date;
+  isActive?: boolean;
+  requestId?: string;
+}): Promise<FeaturedProduct> {
+  if (input.promotionEnd.getTime() <= input.promotionStart.getTime()) {
+    throw new Error('Promotion end date must be after the start date.');
+  }
+  const id = generateId('feat');
+  const path = `featuredProducts/${id}`;
+  const pricePoisha = normalizeToPoisha(input.product.price, input.product.currency);
+  const payload = stripUndefined({
+    id,
+    productId: input.product.id,
+    sellerId: input.product.sellerId,
+    sellerName: (input.product.sellerName || 'VentureSphere Seller').slice(0, 120),
+    adminId: input.adminId,
+    requestId: input.requestId ? input.requestId.slice(0, 128) : undefined,
+    productName: input.product.name.slice(0, 140),
+    productDescription: (input.product.description || '').slice(0, 3000),
+    productCategory: (input.product.category || 'General').slice(0, 80),
+    productPrice: Math.max(0, Math.round(pricePoisha)),
+    productCurrency: 'BDT',
+    productImage: (input.product.images?.[0] || '').slice(0, 800),
+    productRating:
+      typeof input.product.rating === 'number' && input.product.rating >= 0 && input.product.rating <= 5
+        ? input.product.rating
+        : undefined,
+    displayOrder: Math.max(0, Math.min(10000, Math.floor(input.displayOrder))),
+    promotionStart: Timestamp.fromDate(input.promotionStart),
+    promotionEnd: Timestamp.fromDate(input.promotionEnd),
+    isActive: input.isActive !== false,
+    viewCount: 0,
+    clickCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'featuredProducts', id), payload);
+    return payload as unknown as FeaturedProduct;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function updateFeaturedProductAdmin(
+  featuredId: string,
+  updates: {
+    displayOrder?: number;
+    promotionStart?: Date;
+    promotionEnd?: Date;
+    isActive?: boolean;
+    productName?: string;
+    productDescription?: string;
+    productPrice?: number;
+    productImage?: string;
+  },
+): Promise<void> {
+  const path = `featuredProducts/${featuredId}`;
+  if (
+    updates.promotionStart &&
+    updates.promotionEnd &&
+    updates.promotionEnd.getTime() <= updates.promotionStart.getTime()
+  ) {
+    throw new Error('Promotion end date must be after the start date.');
+  }
+  const cleanUpdates = stripUndefined({
+    ...(updates.displayOrder !== undefined
+      ? { displayOrder: Math.max(0, Math.min(10000, Math.floor(updates.displayOrder))) }
+      : {}),
+    ...(updates.promotionStart ? { promotionStart: Timestamp.fromDate(updates.promotionStart) } : {}),
+    ...(updates.promotionEnd ? { promotionEnd: Timestamp.fromDate(updates.promotionEnd) } : {}),
+    ...(updates.isActive !== undefined ? { isActive: updates.isActive } : {}),
+    ...(updates.productName !== undefined ? { productName: updates.productName.slice(0, 140) } : {}),
+    ...(updates.productDescription !== undefined
+      ? { productDescription: updates.productDescription.slice(0, 3000) }
+      : {}),
+    ...(updates.productPrice !== undefined ? { productPrice: Math.max(0, Math.round(updates.productPrice)) } : {}),
+    ...(updates.productImage !== undefined ? { productImage: updates.productImage.slice(0, 800) } : {}),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await updateDoc(doc(db, 'featuredProducts', featuredId), cleanUpdates);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteFeaturedProductAdmin(featuredId: string): Promise<void> {
+  const path = `featuredProducts/${featuredId}`;
+  try {
+    await deleteDoc(doc(db, 'featuredProducts', featuredId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function incrementFeaturedViewCount(featuredId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'featuredProducts', featuredId), {
+      viewCount: increment(1),
+    });
+  } catch {
+    // Non-critical analytics increment; never disrupt browsing
+  }
+}
+
+export async function incrementFeaturedClickCount(featuredId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'featuredProducts', featuredId), {
+      clickCount: increment(1),
+    });
+  } catch {
+    // Non-critical analytics increment; never disrupt navigation
+  }
+}
+
+export async function createPromotionRequest(input: {
+  sellerId: string;
+  sellerName: string;
+  product: Product;
+  pkg: PromotionPackage;
+}): Promise<PromotionRequest> {
+  const id = generateId('prq');
+  const path = `promotionRequests/${id}`;
+  const pricePoisha = normalizeToPoisha(input.product.price, input.product.currency);
+  const payload = stripUndefined({
+    id,
+    sellerId: input.sellerId,
+    sellerName: (input.sellerName || 'VentureSphere Seller').slice(0, 120),
+    productId: input.product.id,
+    productName: input.product.name.slice(0, 140),
+    productImage: (input.product.images?.[0] || '').slice(0, 800),
+    productPrice: Math.max(0, Math.round(pricePoisha)),
+    packageId: input.pkg.id,
+    packageName: input.pkg.name.slice(0, 120),
+    durationDays: input.pkg.durationDays,
+    amount: input.pkg.amountPoisha,
+    currency: 'BDT',
+    paymentStatus: 'pending',
+    approvalStatus: 'pending_payment',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await setDoc(doc(db, 'promotionRequests', id), payload);
+    return payload as unknown as PromotionRequest;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function submitPromotionPaymentForVerification(params: {
+  requestId: string;
+  sellerId: string;
+  sellerName: string;
+  productId: string;
+  productName: string;
+  packageId: string;
+  amountPoisha: number;
+  transactionId: string;
+  sessionId: string;
+  paymentProvider: PaymentProviderType | 'test_sandbox';
+  isTestPayment: boolean;
+}): Promise<void> {
+  const reqPath = `promotionRequests/${params.requestId}`;
+  const payId = generateId('ppay');
+  const payPath = `promotionPayments/${payId}`;
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'promotionRequests', params.requestId), {
+      paymentStatus: 'payment_verification',
+      approvalStatus: 'payment_verification',
+      transactionId: params.transactionId.slice(0, 200),
+      paymentSessionId: params.sessionId.slice(0, 200),
+      paymentProvider: params.paymentProvider,
+      isTestPayment: params.isTestPayment,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, 'promotionPayments', payId), {
+      id: payId,
+      requestId: params.requestId,
+      sellerId: params.sellerId,
+      sellerName: params.sellerName.slice(0, 120),
+      productId: params.productId,
+      productName: params.productName.slice(0, 140),
+      packageId: params.packageId.slice(0, 80),
+      amount: Math.max(1, Math.round(params.amountPoisha)),
+      currency: 'BDT',
+      transactionId: params.transactionId.slice(0, 200),
+      providerSessionId: params.sessionId.slice(0, 200),
+      paymentMethod: params.paymentProvider,
+      verificationStatus: 'payment_verification',
+      isTestPayment: params.isTestPayment,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `${reqPath} + ${payPath}`);
+  }
+}
+
+export async function cancelUnpaidPromotionRequest(requestId: string): Promise<void> {
+  const path = `promotionRequests/${requestId}`;
+  try {
+    await deleteDoc(doc(db, 'promotionRequests', requestId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export function subscribeSellerPromotionRequests(
+  sellerId: string,
+  callback: (items: PromotionRequest[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'promotionRequests'),
+    where('sellerId', '==', sellerId),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as PromotionRequest)
+        .sort((a, b) => toSortMillis(b.createdAt) - toSortMillis(a.createdAt));
+      callback(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'promotionRequests');
+    },
+  );
+}
+
+export function subscribeAllPromotionRequestsAdmin(
+  callback: (items: PromotionRequest[]) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'promotionRequests'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as PromotionRequest)
+        .sort((a, b) => toSortMillis(b.createdAt) - toSortMillis(a.createdAt));
+      callback(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'promotionRequests');
+    },
+  );
+}
+
+export function subscribeSellerPromotionPayments(
+  sellerId: string,
+  callback: (items: PromotionPayment[]) => void,
+): Unsubscribe {
+  const q = query(
+    collection(db, 'promotionPayments'),
+    where('sellerId', '==', sellerId),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as PromotionPayment)
+        .sort((a, b) => toSortMillis(b.createdAt) - toSortMillis(a.createdAt));
+      callback(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'promotionPayments');
+    },
+  );
+}
+
+export function subscribeAllPromotionPaymentsAdmin(
+  callback: (items: PromotionPayment[]) => void,
+): Unsubscribe {
+  const q = query(collection(db, 'promotionPayments'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as PromotionPayment)
+        .sort((a, b) => toSortMillis(b.createdAt) - toSortMillis(a.createdAt));
+      callback(list);
+    },
+    (err) => {
+      handleFirestoreError(err, OperationType.LIST, 'promotionPayments');
+    },
+  );
+}
+
+export async function adminVerifyPromotionPayment(params: {
+  request: PromotionRequest;
+  adminUid: string;
+  paymentDocId?: string;
+}): Promise<void> {
+  const reqPath = `promotionRequests/${params.request.id}`;
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'promotionRequests', params.request.id), {
+      paymentStatus: 'verified',
+      approvalStatus:
+        params.request.approvalStatus === 'approved' ? 'approved' : 'pending_admin_approval',
+      paidAt: serverTimestamp(),
+      reviewedBy: params.adminUid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    if (params.paymentDocId) {
+      batch.update(doc(db, 'promotionPayments', params.paymentDocId), {
+        verificationStatus: 'verified',
+        verifiedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+
+    await createNotification({
+      userId: params.request.sellerId,
+      actorId: params.adminUid,
+      type: 'promotion',
+      title: 'Promotion payment verified',
+      body: `Payment of ${formatBdtFromPoisha(params.request.amount)} for "${params.request.productName}" is verified and pending Admin approval.`,
+      link: '/dashboard/seller/promotions',
+    }).catch(() => undefined);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, reqPath);
+  }
+}
+
+export async function adminApprovePromotionRequest(params: {
+  request: PromotionRequest;
+  product: Product;
+  adminUid: string;
+  promotionStart: Date;
+  promotionEnd: Date;
+  displayOrder: number;
+  paymentDocId?: string;
+}): Promise<FeaturedProduct> {
+  if (params.request.paymentStatus !== 'verified' && !params.paymentDocId) {
+    throw new Error('Cannot approve an unpaid promotion request. Verify payment first.');
+  }
+  if (params.promotionEnd.getTime() <= params.promotionStart.getTime()) {
+    throw new Error('Promotion end date must be after start date.');
+  }
+
+  const featuredId = generateId('feat');
+  const pricePoisha = normalizeToPoisha(params.product.price, params.product.currency);
+  const featuredPayload = stripUndefined({
+    id: featuredId,
+    productId: params.product.id,
+    sellerId: params.product.sellerId,
+    sellerName: (params.product.sellerName || params.request.sellerName || 'VentureSphere Seller').slice(0, 120),
+    adminId: params.adminUid,
+    requestId: params.request.id,
+    productName: params.product.name.slice(0, 140),
+    productDescription: (params.product.description || '').slice(0, 3000),
+    productCategory: (params.product.category || 'General').slice(0, 80),
+    productPrice: Math.max(0, Math.round(pricePoisha)),
+    productCurrency: 'BDT',
+    productImage: (params.product.images?.[0] || params.request.productImage || '').slice(0, 800),
+    productRating:
+      typeof params.product.rating === 'number' && params.product.rating >= 0 && params.product.rating <= 5
+        ? params.product.rating
+        : undefined,
+    displayOrder: Math.max(0, Math.min(10000, Math.floor(params.displayOrder))),
+    promotionStart: Timestamp.fromDate(params.promotionStart),
+    promotionEnd: Timestamp.fromDate(params.promotionEnd),
+    isActive: true,
+    viewCount: 0,
+    clickCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'promotionRequests', params.request.id), {
+      paymentStatus: 'verified',
+      approvalStatus: 'approved',
+      paidAt: params.request.paidAt || serverTimestamp(),
+      reviewedBy: params.adminUid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    if (params.paymentDocId) {
+      batch.update(doc(db, 'promotionPayments', params.paymentDocId), {
+        verificationStatus: 'verified',
+        verifiedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    batch.set(doc(db, 'featuredProducts', featuredId), featuredPayload);
+    await batch.commit();
+
+    await createNotification({
+      userId: params.request.sellerId,
+      actorId: params.adminUid,
+      type: 'promotion',
+      title: 'Featured product approved!',
+      body: `"${params.product.name}" has been approved by Admin and scheduled in the Featured Products showcase.`,
+      link: '/dashboard/seller/promotions',
+    }).catch(() => undefined);
+
+    return featuredPayload as unknown as FeaturedProduct;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `promotionRequests/${params.request.id}`);
+  }
+}
+
+export async function adminRejectPromotionRequest(params: {
+  request: PromotionRequest;
+  adminUid: string;
+  rejectionReason: string;
+}): Promise<void> {
+  const path = `promotionRequests/${params.request.id}`;
+  try {
+    await updateDoc(doc(db, 'promotionRequests', params.request.id), {
+      approvalStatus: 'rejected',
+      rejectionReason: params.rejectionReason.trim().slice(0, 500),
+      reviewedBy: params.adminUid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await createNotification({
+      userId: params.request.sellerId,
+      actorId: params.adminUid,
+      type: 'promotion',
+      title: 'Promotion request rejected',
+      body: params.rejectionReason.trim()
+        ? `Your promotion request for "${params.request.productName}" was rejected: ${params.rejectionReason.trim()}`
+        : `Your promotion request for "${params.request.productName}" was rejected by Admin.`,
+      link: '/dashboard/seller/promotions',
+    }).catch(() => undefined);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+
+export async function adminUpdatePromotionRequestStatus(params: {
+  requestId: string;
+  adminUid: string;
+  approvalStatus: PromotionRequestStatus;
+}): Promise<void> {
+  const path = `promotionRequests/${params.requestId}`;
+  try {
+    await updateDoc(doc(db, 'promotionRequests', params.requestId), {
+      approvalStatus: params.approvalStatus,
+      reviewedBy: params.adminUid,
+      reviewedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
+}
+

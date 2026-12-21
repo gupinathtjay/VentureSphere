@@ -8,21 +8,26 @@ import {
   Lock,
   MessageSquare,
   ShoppingBag,
+  Star,
 } from 'lucide-react';
-import type { Product, PublicProfile, Startup } from '../../shared/types.ts';
+import type { FeaturedProduct, Product, PublicProfile, Startup } from '../../shared/types.ts';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { useAuth } from '../context/AuthContext.tsx';
 import { getDashboardHomeForRole } from '../layouts/PublicLayout.tsx';
 import { formatCurrency } from '../lib/validation.ts';
 import {
+  incrementFeaturedClickCount,
+  incrementFeaturedViewCount,
   subscribeActiveProducts,
   subscribeActiveStartups,
+  subscribeFeaturedProductsPublic,
   subscribePublicProfiles,
 } from '../services/firestoreService.ts';
 
 export function LandingPage() {
   const { firebaseUser, profile } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
+  const [featuredProducts, setFeaturedProducts] = useState<FeaturedProduct[]>([]);
   const [startups, setStartups] = useState<Startup[]>([]);
   const [profiles, setProfiles] = useState<PublicProfile[]>([]);
   const [loadingStats, setLoadingStats] = useState(true);
@@ -31,6 +36,20 @@ export function LandingPage() {
     const unsubP = subscribeActiveProducts((list) => {
       setProducts(list);
       setLoadingStats(false);
+    });
+    const unsubF = subscribeFeaturedProductsPublic((list) => {
+      setFeaturedProducts(list);
+      list.slice(0, 6).forEach((fp) => {
+        const key = `vs_feat_view_${fp.id}`;
+        try {
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1');
+            void incrementFeaturedViewCount(fp.id);
+          }
+        } catch {
+          // Ignore storage quota errors
+        }
+      });
     });
     const unsubS = subscribeActiveStartups((list) => {
       setStartups(list);
@@ -42,6 +61,7 @@ export function LandingPage() {
     });
     return () => {
       unsubP();
+      unsubF();
       unsubS();
       unsubU();
     };
@@ -277,58 +297,119 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Live Preview of Marketplace & Startup Hub (only populated when real records exist) */}
-      {(products.length > 0 || startups.length > 0) && (
-        <section className="border-t border-slate-800/70 bg-[#111827]/30 py-16 lg:py-20">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            {products.length > 0 && (
+      {/* Admin-Controlled Featured Products & Active Startup Opportunities */}
+      <section className="border-t border-slate-800/70 bg-[#111827]/30 py-16 lg:py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
               <div>
-                <div className="flex items-center justify-between mb-6">
-                  <h2 className="font-display text-2xl font-bold text-[#F8FAFC]">
-                    Latest Marketplace Listings
-                  </h2>
-                  <Link
-                    to="/marketplace"
-                    className="text-sm font-medium text-[#3478F6] hover:text-[#F8FAFC] whitespace-nowrap"
+                <h2 className="font-display text-2xl font-bold text-[#F8FAFC] flex items-center gap-2">
+                  <Star className="w-5 h-5 text-amber-400 fill-amber-400" />
+                  Featured Products
+                </h2>
+                <p className="text-xs text-[#94A3B8] mt-1">
+                  Handpicked and approved by VentureSphere Administration
+                </p>
+              </div>
+              <Link
+                to="/marketplace"
+                className="text-sm font-medium text-[#3478F6] hover:text-[#F8FAFC] whitespace-nowrap"
+              >
+                Explore Marketplace &amp; Seller Portals
+              </Link>
+            </div>
+
+            {featuredProducts.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {featuredProducts.slice(0, 6).map((fp) => (
+                  <div
+                    key={fp.id}
+                    className="group rounded-xl bg-[#151D2E] border border-slate-800/90 overflow-hidden hover:border-amber-500/40 transition-colors flex flex-col justify-between"
                   >
-                    View all products
-                  </Link>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  {products.slice(0, 3).map((product) => (
-                    <Link
-                      key={product.id}
-                      to={`/marketplace/${product.id}`}
-                      className="group rounded-xl bg-[#151D2E] border border-slate-800/90 overflow-hidden hover:border-slate-700 transition-colors"
-                    >
-                      <div className="aspect-[4/3] bg-[#111827] overflow-hidden">
+                    <div>
+                      <Link
+                        to={`/marketplace/${fp.productId}`}
+                        onClick={() => void incrementFeaturedClickCount(fp.id)}
+                        className="relative block aspect-[4/3] bg-[#111827] overflow-hidden"
+                      >
                         <ResilientImage
-                          src={product.images[0]}
-                          alt={product.name}
+                          src={fp.productImage}
+                          alt={fp.productName}
                           className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
-                          label={product.name}
+                          label={fp.productName}
                         />
-                      </div>
+                        <span className="absolute top-3 left-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/90 text-[#080B14] text-[11px] font-semibold">
+                          <Star className="w-3 h-3 fill-[#080B14]" />
+                          Featured
+                        </span>
+                      </Link>
                       <div className="p-5 space-y-2">
-                        <div className="text-xs text-[#94A3B8]">
-                          <span>{product.category}</span>
-                          <span className="mx-1.5" aria-hidden="true">·</span>
-                          <span>{product.sellerName}</span>
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#94A3B8]">
+                          <div className="truncate">
+                            <span>{fp.productCategory}</span>
+                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            <Link
+                              to={`/sellers/${fp.sellerId}`}
+                              className="hover:text-[#3478F6] transition-colors"
+                            >
+                              {fp.sellerName}
+                            </Link>
+                          </div>
+                          {typeof fp.productRating === 'number' && fp.productRating > 0 && (
+                            <span className="inline-flex items-center gap-1 text-amber-400 font-mono-tabular shrink-0">
+                              <Star className="w-3 h-3 fill-amber-400" />
+                              {fp.productRating.toFixed(1)}
+                            </span>
+                          )}
                         </div>
                         <h3 className="text-base font-semibold text-[#F8FAFC] truncate">
-                          {product.name}
+                          {fp.productName}
                         </h3>
-                        <div className="font-mono-tabular text-sm font-semibold text-[#3478F6]">
-                          {formatCurrency(product.price, product.currency)}
-                        </div>
+                        {fp.productDescription && (
+                          <p className="text-xs text-[#94A3B8] line-clamp-2 leading-relaxed">
+                            {fp.productDescription}
+                          </p>
+                        )}
                       </div>
-                    </Link>
-                  ))}
+                    </div>
+                    <div className="px-5 pb-5 pt-2 flex items-center justify-between gap-3">
+                      <span className="font-mono-tabular text-sm font-bold text-[#3478F6]">
+                        {formatCurrency(fp.productPrice, fp.productCurrency)}
+                      </span>
+                      <Link
+                        to={`/marketplace/${fp.productId}`}
+                        onClick={() => void incrementFeaturedClickCount(fp.id)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#6654F1] hover:bg-[#5543df] text-white text-xs font-medium transition-colors"
+                      >
+                        View Product
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl bg-[#151D2E] border border-slate-800/90 p-8 text-center space-y-3">
+                <p className="text-sm font-medium text-[#F8FAFC]">
+                  No featured products are currently live.
+                </p>
+                <p className="text-xs text-[#94A3B8] max-w-md mx-auto">
+                  Only Admin-approved promotions appear here. Visit the Marketplace Seller Directory to explore every registered seller&apos;s storefront portal.
+                </p>
+                <div className="pt-1">
+                  <Link
+                    to="/marketplace"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#6654F1] hover:bg-[#5543df] text-white text-xs font-semibold transition-colors"
+                  >
+                    Browse Seller Directory
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </Link>
                 </div>
               </div>
             )}
+          </div>
 
-            {startups.length > 0 && (
+          {startups.length > 0 && (
               <div>
                 <div className="flex items-center justify-between mb-6">
                   <h2 className="font-display text-2xl font-bold text-[#F8FAFC]">
@@ -374,7 +455,6 @@ export function LandingPage() {
             )}
           </div>
         </section>
-      )}
     </div>
   );
 }

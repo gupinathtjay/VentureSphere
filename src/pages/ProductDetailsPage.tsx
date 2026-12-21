@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Heart, MessageSquare, Minus, Plus, ShoppingBag, Store, Truck } from 'lucide-react';
+import { ArrowLeft, Heart, MessageSquare, Minus, Plus, ShoppingBag, Star, Store, Truck } from 'lucide-react';
 import type { Product, PublicProfile } from '../../shared/types.ts';
 import { ResilientImage } from '../components/ResilientImage.tsx';
 import { EmptyState } from '../components/StateViews.tsx';
@@ -181,9 +181,20 @@ export function ProductDetailsPage() {
                 {product.name}
               </h1>
               <div className="flex items-baseline justify-between pt-2">
-                <span className="font-mono-tabular text-2xl font-bold text-[#F8FAFC]">
-                  {formatCurrency(product.price, product.currency)}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono-tabular text-2xl font-bold text-[#F8FAFC]">
+                    {formatCurrency(product.price, product.currency)}
+                  </span>
+                  {typeof product.rating === 'number' && product.rating > 0 && (
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-400 font-mono-tabular">
+                      <Star className="w-3.5 h-3.5 fill-amber-400" />
+                      {product.rating.toFixed(1)}
+                      {typeof product.reviewCount === 'number' && product.reviewCount > 0
+                        ? ` (${product.reviewCount})`
+                        : ''}
+                    </span>
+                  )}
+                </div>
                 <span
                   className={`font-mono-tabular text-xs font-medium ${
                     product.stock > 0 ? 'text-[#10B981]' : 'text-[#EF4444]'
@@ -288,19 +299,31 @@ export function ProductDetailsPage() {
                   )}
                   <div className="min-w-0">
                     <div className="text-xs text-[#94A3B8]">Verified Seller</div>
-                    <div className="text-sm font-semibold text-[#F8FAFC] truncate">
+                    <Link
+                      to={`/sellers/${product.sellerId}`}
+                      className="text-sm font-semibold text-[#F8FAFC] hover:text-[#3478F6] transition-colors truncate block"
+                    >
                       {sellerProfile?.storeName || sellerProfile?.fullName || product.sellerName}
-                    </div>
+                    </Link>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleMessageSeller}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-medium text-[#F8FAFC] hover:bg-slate-800 transition-colors shrink-0"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  <span>Message Seller</span>
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Link
+                    to={`/sellers/${product.sellerId}`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#111827] border border-slate-700 text-xs font-medium text-[#3478F6] hover:border-[#3478F6] transition-colors"
+                  >
+                    <Store className="w-3.5 h-3.5" />
+                    <span>Visit Portal</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleMessageSeller}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-medium text-[#F8FAFC] hover:bg-slate-800 transition-colors"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Message Seller</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

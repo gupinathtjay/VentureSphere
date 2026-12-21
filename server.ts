@@ -8,6 +8,7 @@ import { apiLimiter } from './server/middleware/rateLimit.ts';
 import healthRouter from './server/routes/health.ts';
 import paymentsRouter, { handleStripeWebhook } from './server/routes/payments.ts';
 import productsRouter from './server/routes/products.ts';
+import promotionsRouter from './server/routes/promotions.ts';
 import {
   handleProductImageUpload,
   handleServeMediaAsset,
@@ -43,6 +44,7 @@ async function startServer() {
   app.use('/api/health', healthRouter);
   app.use('/api/payments', paymentsRouter);
   app.use('/api/products', productsRouter);
+  app.use('/api/promotions', promotionsRouter);
 
   if (!isProduction) {
     const vite = await createViteServer({
