@@ -199,11 +199,19 @@ export class PaymentService {
     currency?: string;
     eventId?: string;
     eventType?: string;
+    allowAdminRefund?: boolean;
   }): Promise<{ applied: boolean; reason?: string }> {
     const db = getAdminFirestore();
     if (!db) {
       return { applied: false, reason: 'Firebase Admin Firestore not initialized.' };
     }
+
+    if (params.paymentStatus === 'refunded' && !params.allowAdminRefund) {
+      return { applied: false, reason: 'Admin authorization is required to record refunds.' };
+    }
+
+    let duplicateEvent = false;
+    let alreadyPaid = false;
 
     try {
       await db.runTransaction(async (tx) => {
@@ -211,6 +219,7 @@ export class PaymentService {
           const eventRef = db.collection('webhookEvents').doc(params.eventId);
           const eventSnap = await tx.get(eventRef);
           if (eventSnap.exists) {
+            duplicateEvent = true;
             return;
           }
           tx.set(eventRef, {
@@ -244,22 +253,42 @@ export class PaymentService {
           (orderData.paymentStatus === 'successful' || orderData.paymentStatus === 'paid') &&
           params.paymentStatus === 'successful'
         ) {
+          alreadyPaid = true;
           return;
         }
 
         if (params.paymentStatus === 'successful') {
+          const resolvedCurrency = (params.currency || orderData.currency || 'BDT').toUpperCase();
+          if (resolvedCurrency !== 'BDT') {
+            throw new Error(`Unexpected payment currency (${resolvedCurrency}). Expected BDT.`);
+          }
+          if (
+            typeof params.amountTotalPoisha === 'number' &&
+            Number.isFinite(params.amountTotalPoisha) &&
+            params.amountTotalPoisha < Math.round(Number(orderData.total || 0))
+          ) {
+            throw new Error(
+              `Verified payment amount (${params.amountTotalPoisha} poisha) is below order total (${orderData.total} poisha).`,
+            );
+          }
+
           for (const item of orderData.items || []) {
             const prodRef = db.collection('products').doc(item.productId);
             const prodSnap = await tx.get(prodRef);
-            if (prodSnap.exists) {
-              const currentStock = Number(prodSnap.data()?.stock ?? 0);
-              const nextStock = Math.max(0, currentStock - Number(item.quantity || 0));
-              tx.update(prodRef, {
-                stock: nextStock,
-                status: nextStock === 0 ? 'out_of_stock' : prodSnap.data()?.status || 'active',
-                updatedAt: FieldValue.serverTimestamp(),
-              });
+            if (!prodSnap.exists) {
+              throw new Error(`Product ${item.productId} no longer exists.`);
             }
+            const currentStock = Number(prodSnap.data()?.stock ?? 0);
+            const qty = Math.max(0, Math.floor(Number(item.quantity || 0)));
+            if (currentStock < qty) {
+              throw new Error(`Insufficient stock for product ${item.productId} (available: ${currentStock}, requested: ${qty}).`);
+            }
+            const nextStock = currentStock - qty;
+            tx.update(prodRef, {
+              stock: nextStock,
+              status: nextStock === 0 ? 'out_of_stock' : prodSnap.data()?.status || 'active',
+              updatedAt: FieldValue.serverTimestamp(),
+            });
           }
 
           tx.update(orderRef, {
@@ -280,7 +309,7 @@ export class PaymentService {
             providerSessionId: params.sessionId,
             transactionId: params.transactionId || params.sessionId,
             amount: params.amountTotalPoisha ?? orderData.total,
-            currency: params.currency ?? orderData.currency ?? 'BDT',
+            currency: 'BDT',
             status: 'successful',
             verifiedAt: FieldValue.serverTimestamp(),
             createdAt: FieldValue.serverTimestamp(),
@@ -295,6 +324,12 @@ export class PaymentService {
         }
       });
 
+      if (duplicateEvent) {
+        return { applied: false, reason: 'Webhook event already processed.' };
+      }
+      if (alreadyPaid) {
+        return { applied: false, reason: 'Order payment already verified.' };
+      }
       return { applied: true };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -313,6 +348,7 @@ export class PaymentService {
     provider: PaymentProviderType;
     sessionId: string;
     authUserUid: string;
+    idToken?: string;
     extra?: Record<string, string>;
   }): Promise<VerifiedSessionResult & { firestoreUpdated?: boolean; firestoreNote?: string }> {
     const gateway = this.getGateway(params.provider);
@@ -325,6 +361,15 @@ export class PaymentService {
       const err = new Error('Session does not belong to the authenticated customer.');
       (err as Error & { statusCode?: number }).statusCode = 403;
       throw err;
+    }
+
+    if (!result.customerId && result.orderId) {
+      const orderRecord = await this.getPaymentStatus(result.orderId, params.authUserUid, params.idToken);
+      if (!orderRecord) {
+        const err = new Error('Unable to verify order ownership for this payment session.');
+        (err as Error & { statusCode?: number }).statusCode = 403;
+        throw err;
+      }
     }
 
     if (result.paid && result.orderId) {
@@ -415,6 +460,12 @@ export class PaymentService {
       if (res.ok) {
         const docBody = (await res.json()) as { fields?: Record<string, { stringValue?: string; integerValue?: string; doubleValue?: number }> };
         const f = docBody.fields || {};
+        const ownerId = f.userId?.stringValue || f.customerId?.stringValue;
+        if (ownerId && ownerId !== requesterUid) {
+          const err = new Error('Forbidden');
+          (err as Error & { statusCode?: number }).statusCode = 403;
+          throw err;
+        }
         return {
           orderId,
           paymentProvider: f.paymentProvider?.stringValue || 'stripe',
@@ -435,7 +486,14 @@ export class PaymentService {
     orderId: string;
     transactionId: string;
     amountPoisha?: number;
+    adminUid?: string;
   }): Promise<RefundPaymentResult> {
+    if (!params.adminUid) {
+      const err = new Error('Administrator authorization required to issue refunds.');
+      (err as Error & { statusCode?: number }).statusCode = 403;
+      throw err;
+    }
+
     const gateway = this.getGateway(params.provider);
     const refund = await gateway.refundPayment(params.transactionId, params.amountPoisha);
     if (refund.refunded) {
@@ -448,6 +506,7 @@ export class PaymentService {
         paymentStatus: 'refunded',
         amountTotalPoisha: refund.amountPoisha,
         currency: 'BDT',
+        allowAdminRefund: true,
       });
     }
     return refund;

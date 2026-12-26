@@ -3,16 +3,17 @@ import { getFirebaseAppletConfig } from '../config/firebaseAdmin.ts';
 import { getStripeSecretDiagnostics, getStripeSecretKeyStatus } from '../services/payment/StripeGateway.ts';
 
 const router = Router();
+const isProduction = process.env.NODE_ENV === 'production';
 
 router.get('/', (_req, res) => {
   const firebaseConfigured = Boolean(getFirebaseAppletConfig());
-  const stripeDebug = getStripeSecretDiagnostics();
+  const stripeConfigured = getStripeSecretKeyStatus().valid;
   res.json({
     status: 'ok',
     service: 'VentureSphere API',
     firebaseConfigured,
-    stripeConfigured: getStripeSecretKeyStatus().valid,
-    stripeDebug,
+    stripeConfigured,
+    ...(!isProduction ? { stripeDebug: getStripeSecretDiagnostics() } : {}),
     timestamp: new Date().toISOString(),
   });
 });

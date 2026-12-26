@@ -1383,17 +1383,19 @@ export function SellerProductsView() {
                     {previewTarget.shippingInfo}
                   </div>
                 )}
-                {previewTarget.sourceType === 'url_import' && previewTarget.sourceUrl && (
-                  <a
-                    href={previewTarget.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs text-[#3478F6] hover:underline"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Reference Source Link</span>
-                  </a>
-                )}
+                {previewTarget.sourceType === 'url_import' &&
+                  previewTarget.sourceUrl &&
+                  sanitizeExternalUrl(previewTarget.sourceUrl) && (
+                    <a
+                      href={sanitizeExternalUrl(previewTarget.sourceUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs text-[#3478F6] hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Reference Source Link</span>
+                    </a>
+                  )}
               </div>
             </div>
 

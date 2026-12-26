@@ -313,8 +313,13 @@ export async function handleProductImageUpload(
       persistent: true,
     });
   } catch (err) {
+    const isProd = process.env.NODE_ENV === 'production';
     res.status(500).json({
-      error: err instanceof Error ? err.message : 'Unable to persist uploaded image.',
+      error: isProd
+        ? 'Unable to persist uploaded image. Please try again.'
+        : err instanceof Error
+          ? err.message
+          : 'Unable to persist uploaded image.',
     });
   }
 }
@@ -424,8 +429,13 @@ export async function handleServeMediaAsset(req: Request, res: Response): Promis
     setCachedMedia(mediaId, entry);
     sendEntry(entry);
   } catch (err) {
+    const isProd = process.env.NODE_ENV === 'production';
     res.status(500).json({
-      error: err instanceof Error ? err.message : 'Unable to load media asset.',
+      error: isProd
+        ? 'Unable to load media asset.'
+        : err instanceof Error
+          ? err.message
+          : 'Unable to load media asset.',
     });
   }
 }

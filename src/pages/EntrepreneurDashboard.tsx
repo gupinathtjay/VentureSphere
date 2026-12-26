@@ -874,15 +874,19 @@ export function EntrepreneurDocumentsView() {
                     {d.notes && <p className="text-xs text-[#94A3B8]">{d.notes}</p>}
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <a
-                      href={sanitizeExternalUrl(d.url)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-[#F8FAFC] hover:bg-slate-800"
-                    >
-                      Open Link
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    {sanitizeExternalUrl(d.url) ? (
+                      <a
+                        href={sanitizeExternalUrl(d.url)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-[#F8FAFC] hover:bg-slate-800"
+                      >
+                        Open Link
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <span className="text-xs text-[#94A3B8]">Invalid link</span>
+                    )}
                     <button
                       type="button"
                       onClick={() => void handleDelete(d.id)}

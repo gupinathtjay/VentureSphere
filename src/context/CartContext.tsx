@@ -96,10 +96,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const updateQuantity = useCallback(
     async (productId: string, quantity: number) => {
+      const clampedQty = Math.min(100, Math.floor(quantity));
       const nextItems =
-        quantity <= 0
+        clampedQty <= 0
           ? items.filter((i) => i.productId !== productId)
-          : items.map((i) => (i.productId === productId ? { ...i, quantity } : i));
+          : items.map((i) => (i.productId === productId ? { ...i, quantity: clampedQty } : i));
       if (firebaseUser) {
         await saveCart(firebaseUser.uid, nextItems);
       } else {

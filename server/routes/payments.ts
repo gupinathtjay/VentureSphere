@@ -1,6 +1,6 @@
 import { Router, type Response } from 'express';
 import { z } from 'zod';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
+import { requireAdmin, requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
 import { checkoutLimiter } from '../middleware/rateLimit.ts';
 import { paymentService } from '../services/payment/PaymentService.ts';
 
@@ -120,6 +120,7 @@ router.post('/verify-session', requireAuth, async (req: AuthenticatedRequest, re
       provider: parsed.data.provider,
       sessionId: parsed.data.sessionId,
       authUserUid: req.authUser!.uid,
+      idToken: req.idToken,
       extra: parsed.data.valId ? { valId: parsed.data.valId } : undefined,
     });
     res.json(result);
@@ -162,8 +163,12 @@ router.post('/sslcommerz/callback', async (req: AuthenticatedRequest, res: Respo
       res.status(503).json(verified);
       return;
     }
+    if (!verified.orderId || verified.orderId !== tranId) {
+      res.status(400).json({ error: 'SSLCOMMERZ callback order mismatch.' });
+      return;
+    }
     const dbResult = await paymentService.applyVerifiedPaymentToFirestore({
-      orderId: verified.orderId || tranId,
+      orderId: verified.orderId,
       customerId: verified.customerId || '',
       sessionId: verified.sessionId,
       transactionId: verified.transactionId,
@@ -180,17 +185,21 @@ router.post('/sslcommerz/callback', async (req: AuthenticatedRequest, res: Respo
   }
 });
 
-router.post('/refund', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/refund', requireAuth, requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
   const parsed = refundSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Invalid refund payload.' });
     return;
   }
   try {
-    const result = await paymentService.refundPayment(parsed.data);
+    const result = await paymentService.refundPayment({
+      ...parsed.data,
+      adminUid: req.authUser!.uid,
+    });
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Refund failed.' });
+    const status = (err as Error & { statusCode?: number }).statusCode || 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : 'Refund failed.' });
   }
 });
 

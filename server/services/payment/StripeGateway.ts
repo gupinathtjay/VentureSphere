@@ -45,6 +45,10 @@ export interface StripeSecretDiagnostics {
   sandboxFallbackActive: boolean;
 }
 
+export function isSandboxFallbackAllowed(): boolean {
+  return process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_PAYMENTS === 'true';
+}
+
 export function getStripeSecretDiagnostics(): StripeSecretDiagnostics {
   const key = getNormalizedStripeSecretKey();
   let prefix: StripeSecretDiagnostics['prefix'] = 'none';
@@ -58,7 +62,8 @@ export function getStripeSecretDiagnostics(): StripeSecretDiagnostics {
   }
   const hasValidPrefix = VALID_STRIPE_SECRET_PREFIXES.some((p) => key.startsWith(p));
   const valid = hasValidPrefix && key.length >= 24 && !key.startsWith('MY_');
-  const sandboxFallbackActive = !valid && (!key || key.startsWith('MY_') || key.length < 20);
+  const sandboxFallbackActive =
+    isSandboxFallbackAllowed() && !valid && (!key || key.startsWith('MY_') || key.length < 20);
   return {
     present: key.length > 0,
     length: key.length,
@@ -70,14 +75,22 @@ export function getStripeSecretDiagnostics(): StripeSecretDiagnostics {
 
 export function getStripeSecretKeyStatus(): StripeKeyStatus {
   const key = getNormalizedStripeSecretKey();
+  const allowSandbox = isSandboxFallbackAllowed();
   if (!key || key.startsWith('MY_')) {
     return {
       configured: false,
       valid: false,
-      sandboxFallback: true,
+      sandboxFallback: allowSandbox,
       mode: 'missing',
-      sandboxNote:
-        'STRIPE_SECRET_KEY is not configured yet. Demo / Sandbox Fallback is active so you can test checkout without blocking orders.',
+      ...(allowSandbox
+        ? {
+            sandboxNote:
+              'STRIPE_SECRET_KEY is not configured yet. Demo / Sandbox Fallback is active in this non-production environment so you can test checkout without blocking orders.',
+          }
+        : {
+            error:
+              'STRIPE_SECRET_KEY is not configured in this production environment. Live Stripe payments are disabled until valid credentials are set.',
+          }),
     };
   }
 
@@ -85,9 +98,16 @@ export function getStripeSecretKeyStatus(): StripeKeyStatus {
     return {
       configured: false,
       valid: false,
-      sandboxFallback: true,
+      sandboxFallback: allowSandbox,
       mode: 'placeholder',
-      sandboxNote: `STRIPE_SECRET_KEY currently contains a ${key.length}-character placeholder value. Demo / Sandbox Fallback is active so you can test checkout smoothly.`,
+      ...(allowSandbox
+        ? {
+            sandboxNote: `STRIPE_SECRET_KEY currently contains a ${key.length}-character placeholder value. Demo / Sandbox Fallback is active in this non-production environment so you can test checkout smoothly.`,
+          }
+        : {
+            error:
+              'STRIPE_SECRET_KEY contains an invalid placeholder value in production. Live Stripe payments are blocked until a valid key is configured.',
+          }),
     };
   }
 

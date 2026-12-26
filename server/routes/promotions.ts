@@ -7,15 +7,15 @@ import {
   getPromotionPackageById,
   isFeaturedProductCurrentlyActive,
 } from '../../shared/promotions.ts';
-import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../shared/types.ts';
 import { getAdminFirestore, getFirebaseAppletConfig } from '../config/firebaseAdmin.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
+import { isAdminUser, requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
 import { checkoutLimiter } from '../middleware/rateLimit.ts';
 import { readAuthoritativeProduct } from '../services/firestorePublicReader.ts';
 import {
   getBdtToUsdRate,
   getNormalizedStripeSecretKey,
   getStripeSecretKeyStatus,
+  isSandboxFallbackAllowed,
   poishaToUsdCents,
 } from '../services/payment/StripeGateway.ts';
 
@@ -223,26 +223,7 @@ async function listFeaturedProductsPublic(): Promise<Array<Record<string, unknow
 }
 
 async function isCallerAdmin(req: AuthenticatedRequest): Promise<boolean> {
-  const user = req.authUser;
-  if (!user) return false;
-  if (user.emailVerified && user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) {
-    return true;
-  }
-  const adminDb = getAdminFirestore();
-  if (adminDb) {
-    try {
-      const snap = await adminDb.collection('admins').doc(user.uid).get();
-      if (snap.exists) return true;
-    } catch {
-      // Fallback to REST API
-    }
-  }
-  try {
-    const doc = await fetchDocRest('admins', user.uid, req.idToken);
-    return doc !== null;
-  } catch {
-    return false;
-  }
+  return isAdminUser(req);
 }
 
 async function verifyStripePromotionSession(sessionId: string): Promise<{
@@ -425,7 +406,15 @@ router.post('/create-checkout', checkoutLimiter, requireAuth, async (req: Authen
       }
     }
 
-    // Honest server-signed HMAC-SHA256 test checkout session when Stripe isn't configured
+    // Honest server-signed HMAC-SHA256 test checkout session only in non-production / explicit staging
+    if (!isSandboxFallbackAllowed()) {
+      res.status(503).json({
+        error:
+          'Stripe checkout is not configured in this production environment. Promotion payments are temporarily unavailable.',
+      });
+      return;
+    }
+
     const sessionId = `promo_test_${crypto.randomBytes(12).toString('hex')}`;
     const now = Date.now();
     const expiresAt = now + TEST_SESSION_TTL_MS;
@@ -556,7 +545,15 @@ router.post('/verify-payment', checkoutLimiter, requireAuth, async (req: Authent
       return;
     }
 
-    // Server-signed HMAC test payment verification
+    // Server-signed HMAC test payment verification (blocked in production unless explicitly enabled)
+    if (!isSandboxFallbackAllowed()) {
+      res.status(403).json({
+        verified: false,
+        error: 'Sandbox promotion payment verification is disabled in production.',
+      });
+      return;
+    }
+
     if (confirmTestPayment !== true || !challengeSignature) {
       res.status(400).json({
         verified: false,

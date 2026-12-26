@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
-import { getAdminAuth } from '../config/firebaseAdmin.ts';
+import { BOOTSTRAPPED_ADMIN_EMAIL } from '../../shared/types.ts';
+import { getAdminAuth, getAdminFirestore, getFirebaseAppletConfig } from '../config/firebaseAdmin.ts';
 
 export interface AuthenticatedUser {
   uid: string;
@@ -48,3 +49,56 @@ export async function requireAuth(
     res.status(401).json({ error: 'Invalid or expired Firebase ID token.' });
   }
 }
+
+export async function isAdminUser(req: AuthenticatedRequest): Promise<boolean> {
+  const user = req.authUser;
+  if (!user) return false;
+  if (user.emailVerified && user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL) {
+    return true;
+  }
+
+  const adminDb = getAdminFirestore();
+  if (adminDb) {
+    try {
+      const snap = await adminDb.collection('admins').doc(user.uid).get();
+      if (snap.exists) return true;
+    } catch {
+      // Fallback to authenticated Firestore REST API check on Starter Tier projects
+    }
+  }
+
+  const config = getFirebaseAppletConfig();
+  if (config && req.idToken) {
+    try {
+      const databaseId = config.firestoreDatabaseId || '(default)';
+      const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(config.projectId)}/databases/${encodeURIComponent(databaseId)}/documents/admins/${encodeURIComponent(user.uid)}`;
+      const res = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${req.idToken}` },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (res.ok) return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+export async function requireAdmin(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  if (!req.authUser) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  const ok = await isAdminUser(req);
+  if (!ok) {
+    res.status(403).json({ error: 'Administrator permission is required for this action.' });
+    return;
+  }
+  next();
+}
+

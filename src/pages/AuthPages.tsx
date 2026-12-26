@@ -7,6 +7,50 @@ import { useToast } from '../context/ToastContext.tsx';
 import { getDashboardHomeForRole } from '../layouts/PublicLayout.tsx';
 import { registerSchema } from '../lib/validation.ts';
 
+function getSafeAuthError(err: unknown, context: 'login' | 'register' | 'reset' | 'google'): string {
+  const code = (err as { code?: string })?.code || '';
+  if (context === 'login') {
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/invalid-email'
+    ) {
+      return 'Invalid email or password.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Too many failed sign-in attempts. Please wait a few minutes and try again.';
+    }
+    if (code === 'auth/user-disabled') {
+      return 'This account has been suspended. Contact support for assistance.';
+    }
+    return 'Unable to sign in right now. Please try again.';
+  }
+  if (context === 'reset') {
+    if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
+    if (code === 'auth/too-many-requests') {
+      return 'Too many requests. Please wait a few minutes and try again.';
+    }
+    return 'If an account exists for that email, a password reset link has been sent.';
+  }
+  if (context === 'register') {
+    if (code === 'auth/email-already-in-use') {
+      return 'An account with this email already exists. Try signing in instead.';
+    }
+    if (code === 'auth/weak-password') {
+      return 'Please choose a stronger password (at least 8 characters).';
+    }
+    if (code === 'auth/invalid-email') {
+      return 'Please enter a valid email address.';
+    }
+    return 'Unable to create your account right now. Please try again.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Google sign-in popup was closed before completing.';
+  }
+  return 'Google sign-in failed. Please try again.';
+}
+
 function GoogleButton({
   label,
   onClick,
@@ -67,8 +111,7 @@ export function LoginPage() {
       showToast('Signed in to VentureSphere.', 'success');
       navigate(getDashboardHomeForRole(userProfile?.role));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sign in.';
-      setErrorMsg(msg);
+      setErrorMsg(getSafeAuthError(err, 'login'));
     } finally {
       setSubmitting(false);
     }
@@ -84,10 +127,16 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       await sendResetEmail(email.trim());
-      showToast('Password reset link sent to your email address.', 'success');
+      showToast('If an account exists for that email, a reset link has been sent.', 'success');
       setForgotMode(false);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to send reset email.');
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/user-not-found') {
+        showToast('If an account exists for that email, a reset link has been sent.', 'success');
+        setForgotMode(false);
+      } else {
+        setErrorMsg(getSafeAuthError(err, 'reset'));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -103,7 +152,7 @@ export function LoginPage() {
         navigate(getDashboardHomeForRole(result.profile?.role));
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setErrorMsg(getSafeAuthError(err, 'google'));
     } finally {
       setSubmitting(false);
     }
@@ -305,7 +354,7 @@ export function RegisterPage() {
       showToast('Account created. Verification email sent to your inbox.', 'success');
       navigate(getDashboardHomeForRole(parsed.data.role));
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to register account.');
+      setErrorMsg(getSafeAuthError(err, 'register'));
     } finally {
       setSubmitting(false);
     }
@@ -321,7 +370,7 @@ export function RegisterPage() {
         navigate(getDashboardHomeForRole(result.profile?.role));
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Google Sign-In failed.');
+      setErrorMsg(getSafeAuthError(err, 'google'));
     } finally {
       setSubmitting(false);
     }

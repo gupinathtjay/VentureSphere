@@ -225,6 +225,25 @@ export function DashboardLayout({ title, children }: { title?: string; children?
     };
   }, [firebaseUser]);
 
+  useEffect(() => {
+    let robotsMeta = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const created = !robotsMeta;
+    if (!robotsMeta) {
+      robotsMeta = document.createElement('meta');
+      robotsMeta.name = 'robots';
+      document.head.appendChild(robotsMeta);
+    }
+    const previous = robotsMeta.content || 'index, follow';
+    robotsMeta.content = 'noindex, nofollow';
+    return () => {
+      if (created && robotsMeta?.parentNode) {
+        robotsMeta.parentNode.removeChild(robotsMeta);
+      } else if (robotsMeta) {
+        robotsMeta.content = previous;
+      }
+    };
+  }, []);
+
   const unreadAlerts = notifications.filter((n) => !n.read).length;
   const role: UserRole = profile?.role || 'customer';
   const navItems = getRoleNavItems(role, itemCount, unreadMessages, unreadAlerts);
